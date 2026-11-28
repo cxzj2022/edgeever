@@ -236,7 +236,7 @@ describe("Cloudflare deployment entrypoints", () => {
         'database_id = "00000000-0000-0000-0000-000000000000"',
         'database_id = "11111111-1111-1111-1111-111111111111"',
       ),
-      repositoryConfig.replace('bucket_name = "edgeever-resources"', 'bucket_name = "my-notes"'),
+      `${repositoryConfig}\n[[r2_buckets]]\nbinding = "RESOURCES"\nbucket_name = "my-notes"\n`,
       repositoryConfig.replace('compatibility_date = "2026-06-26"', 'compatibility_date = "2026-08-17"'),
       `${repositoryConfig}\n[vars]\nEDGE_EVER_AUTH_USERNAME = "owner"\n`,
       `${repositoryConfig}\n[[routes]]\npattern = "notes.example.com"\ncustom_domain = true\n`,

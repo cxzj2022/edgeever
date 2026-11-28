@@ -66,7 +66,7 @@ describe("production authentication guard", () => {
     expect(await response.json()).toEqual({
       error: {
         code: "object_storage_not_ready",
-        message: "Object storage is not configured. Bind RESOURCES and redeploy.",
+        message: "Object storage is not configured. Set TG_BOT_TOKEN and TG_CHAT_ID, or bind RESOURCES, and redeploy.",
       },
     });
   });
