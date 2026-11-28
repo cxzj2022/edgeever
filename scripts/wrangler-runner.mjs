@@ -10,10 +10,8 @@ const REPOSITORY_WRANGLER_VALUES = {
   workers_dev: "true",
   database_name: "edgeever",
   database_id: PLACEHOLDER_D1_ID,
-  bucket_name: "edgeever-resources",
-  preview_bucket_name: "edgeever-resources-preview",
 };
-const REPOSITORY_WRANGLER_SHA256 = "2b80f4dc526788f2c5c95d22b2ac80b10f2e684b23a0f20754511455f93b527f";
+const REPOSITORY_WRANGLER_SHA256 = "822a4727bd823bde14710dfed0597a0f267b369ac878294f6aa4e326695f9b8a";
 
 const configValue = (config, key) => {
   const match = config.match(new RegExp(`^${key}\\s*=\\s*(?:"([^"]*)"|(true|false))`, "m"));

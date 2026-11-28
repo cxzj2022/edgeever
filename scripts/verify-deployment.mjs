@@ -179,7 +179,7 @@ export const verifyCloudflareWorkerHealth = async ({
         );
       } else if (payload?.error?.code === "object_storage_not_ready") {
         lastFailure = new Error(
-          `Deployed Worker reports object_storage_not_ready at ${healthUrl}. Check that the RESOURCES binding points to the configured R2 bucket.`,
+          `Deployed Worker reports object_storage_not_ready at ${healthUrl}. Check that the TG_BOT_TOKEN/TG_CHAT_ID secrets are set, or that the RESOURCES binding points to the configured R2 bucket.`,
         );
       } else {
         const diagnostic = payload?.error?.code || `${response.status} ${response.statusText}`.trim();
