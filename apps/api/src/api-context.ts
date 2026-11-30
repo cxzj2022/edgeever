@@ -4,22 +4,9 @@ import type { CloudflareStorageBindings } from "./cloudflare-storage-adapter";
 import type { StorageAdapter } from "./storage-contract";
 import type { PosterRenderRequest, requestPosterRender } from "./poster-render-service";
 
-export type ImageThumbnailResult = {
-  bytes: Uint8Array;
-  mimeType: string;
-};
-
-export type ImageThumbnailAdapter = (input: {
-  bytes: Uint8Array;
-  mimeType: string;
-  width: number;
-}) => Promise<ImageThumbnailResult | null>;
-
 export type Bindings = {
   /** Runtime driver for public-only egress; no platform-specific business logic. */
   publicNetworkFetch?: (input: string, init: RequestInit) => Promise<Response>;
-  /** Optional runtime driver for generating downscaled image thumbnails. */
-  resizeImageThumbnail?: ImageThumbnailAdapter;
   /** The only persistence dependency exposed to application code. */
   storage: StorageAdapter;
   enqueuePosterRender?: (input: PosterRenderRequest) => ReturnType<typeof requestPosterRender>;
@@ -49,6 +36,7 @@ export type Bindings = {
   EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY?: string;
   EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY_PREVIOUS?: string;
   EDGE_EVER_DEMO_MODE?: string;
+  EDGE_EVER_DEMO_RESET_CRON?: string;
   EDGE_EVER_LOCAL_DEMO_SEED?: string;
   EDGE_EVER_ALLOW_UNAUTHENTICATED?: string;
   /** HTTPS URL of the signed community registry. Unset disables the catalog. */
@@ -57,12 +45,11 @@ export type Bindings = {
 
 export type WorkerBindings = Omit<
   Bindings,
-  "storage" | "publicNetworkFetch" | "deploymentVersionCreatedAt" | "resizeImageThumbnail"
+  "storage" | "publicNetworkFetch" | "deploymentVersionCreatedAt"
   | "enqueuePosterRender" | "connectPosterRenderEvents"
 > & CloudflareStorageBindings & {
   ASSETS: Fetcher;
   CF_VERSION_METADATA?: { timestamp?: string };
-  IMAGES?: ImagesBinding;
   POSTER_RENDER_EVENTS?: DurableObjectNamespace;
 };
 

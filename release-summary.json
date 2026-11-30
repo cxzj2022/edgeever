@@ -1,26 +1,26 @@
 {
-  "version": "2.34.0",
+  "version": "2.35.0",
   "changes": {
     "en-US": [
-      "Merging notes that contain only images combines them into one gallery in their original order. If any note also contains text, the notes stay separated by a divider. On a self-hosted instance, upgrade the server before the desktop app.",
-      "Opening a note that was merged offline on desktop shows its images instead of the image links as plain text.",
-      "On desktop, you can seek a video that has not finished syncing, including after sync replaces the local file.",
-      "Desktop attachment write-back no longer stops a transfer that is still making progress. Retrying after a successful save keeps the saved state, and an earlier download does not replace the confirmed offline cache. Thanks to @sivdead (#907).",
-      "In a Leeef Reader excerpt, the “摘录于 YYYY-MM-DD” line appears smaller and lighter in the Web, desktop, Android, and iOS editors and on share pages."
+      "Multidimensional tables now support row-level sync and chunked ZIP backups on D1 and Docker. Self-hosted servers migrate existing tables in the background. After migration, use a server version that supports shared records if you need to roll back. See #900.",
+      "Pinned notes stay at the top of the note list in every sort order.",
+      "On macOS, EdgeEver explains how to enable WeChat sharing when EdgeEver is missing from the share menu.",
+      "iOS dark mode now uses neutral colors across the app and editor.",
+      "The Web login and settings pages now link to the creator’s X profile."
     ],
     "zh-CN": [
-      "合并多篇只含图片的笔记时，会按原来的顺序合成一个图库。其中任一篇还有文字时，仍用分隔线分开保留。自托管请先升级服务端，再升级桌面端。",
-      "桌面端离线合并的笔记在打开时会显示图片，不再把图片链接显示成纯文本。",
-      "桌面端可以拖动尚未完成同步的视频进度；同步替换本地文件后仍可定位播放。",
-      "桌面端附件回存在传输仍有进展时不再因固定时限中断。已经保存成功后再点重试会保持已回存，较早开始的下载也不会覆盖已确认的离线缓存。感谢 @sivdead（#907）。",
-      "来自 Leeef Reader 的书摘里，「摘录于 日期」会显示得更小、更淡。Web、桌面、Android 和 iOS 编辑器以及分享页都会生效。"
+      "多维表格在 D1 和 Docker 上支持按记录同步和分块 ZIP 备份。自托管服务升级后会在后台迁移现有表格。迁移完成后若需回滚，请使用支持共享记录的服务版本。详见 #900。",
+      "置顶笔记在所有排序方式下都显示在笔记列表顶部。",
+      "在 macOS 上，如果微信分享菜单里找不到 EdgeEver，应用会提示如何启用分享扩展。",
+      "iOS 深色模式在应用和编辑器中统一使用中性色。",
+      "Web 登录和设置页面新增开发者的 X 主页链接。"
     ],
     "ja": [
-      "画像だけのノートを結合すると、元の順序で1つのギャラリーになります。文章を含むノートがある場合は、これまでどおり区切り線で分けて残します。セルフホストでは、デスクトップより先にサーバーを更新してください。",
-      "デスクトップでオフライン結合したノートを開くと、画像が表示され、画像リンクがプレーンテキストのまま残りません。",
-      "デスクトップでは、同期が終わる前の動画でも再生位置を移動できます。同期でローカルファイルが置き換わったあともシークできます。",
-      "デスクトップの添付ファイル書き戻しは、転送が進んでいる間は固定時間で中断しません。保存済みのあと再試行しても保存済みのまま残り、先に始まったダウンロードが確認済みのオフラインキャッシュを上書きしません。@sivdead（#907）",
-      "Leeef Reader の抜粋では、「摘录于 日付」がより小さく薄い文字で表示されます。Web、デスクトップ、Android、iOS のエディターと共有ページに適用されます。"
+      "D1 と Docker で多次元テーブルのレコード単位の同期と分割 ZIP バックアップに対応しました。セルフホスト版のアップグレード後、既存のテーブルはバックグラウンドで移行されます。移行後にロールバックする場合は、共有レコード対応のサーバーバージョンを使用してください。",
+      "どの並べ替え方法でも、ピン留めしたノートが一覧の先頭に表示されるようになりました。",
+      "macOS の WeChat の共有メニューに EdgeEver が表示されないとき、共有拡張機能の有効化手順を案内します。",
+      "iOS のダークモードで、アプリとエディターにニュートラルな配色を採用しました。",
+      "Web 版のログイン画面と設定画面に開発者の X プロフィールへのリンクを追加しました。"
     ]
   }
 }
