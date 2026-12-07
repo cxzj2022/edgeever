@@ -1,4 +1,4 @@
-import { noteImportDe } from "./note-import";
+import { noteImportDe } from "./note-import/de";
 import { memoTemplateSeedTranslations } from "../memo-template-seeds";
 
 // Shared by the PWA and native mobile clients.
@@ -66,6 +66,32 @@ export const de = {
     "number": "Zahl",
     "checkbox": "Kontrollkästchen",
     "date": "Datum"
+  },
+  "whiteboard": {
+    "name": "Whiteboard",
+    "menuLabel": "Whiteboard (Excalidraw)",
+    "title": "Whiteboard-Titel",
+    "back": "Zurück zu Notizen",
+    "save": "Speichern",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert",
+    "unsaved": "Ungespeichert",
+    "readOnly": "Schreibgeschützt",
+    "loading": "Whiteboard wird geladen…",
+    "offline": "Verbinde dich wieder, um Whiteboard-Dateien zu speichern. Deine aktuelle Zeichenfläche bleibt erhalten.",
+    "conflict": "Dieses Whiteboard wurde anderswo aktualisiert. Vor dem Speichern neu laden.",
+    "reload": "Neu laden",
+    "error": "Whiteboard-Aktion fehlgeschlagen. Bitte erneut versuchen.",
+    "loadError": "Whiteboard-Szene konnte nicht geladen werden.",
+    "exportPng": "PNG exportieren",
+    "exportSvg": "SVG exportieren",
+    "exportFile": ".excalidraw exportieren",
+    "importFile": ".excalidraw importieren",
+    "copyImage": "Bild kopieren",
+    "copied": "Bild in die Zwischenablage kopiert",
+    "copyFailed": "Bild konnte nicht kopiert werden. Nutze PNG exportieren.",
+    "emptyCanvas": "Die Zeichenfläche ist leer. Zeichne zuerst etwas.",
+    "downloadSource": "Originalquelle herunterladen"
   },
   "poster": {
     "design": {
@@ -1101,6 +1127,7 @@ export const de = {
     }
   },
   "notebookPane": {
+    sharedWithMe: "Für mich freigegeben",
     "notebooks": "Notizbücher",
     "workspaceFallback": "Edge-Notizen-Arbeitsbereich",
     "backToList": "Zurück zur Notizliste",
@@ -1129,7 +1156,10 @@ export const de = {
       "discardingConflicts": "Cloud-Versionen werden verwendet",
       "retry": "{{count}} Synchronisierungselemente erfordern Aufmerksamkeit",
       "pending": "{{count}} ausstehend",
-      "synced": "Synchronisiert"
+      "synced": "Synchronisiert",
+      "uploadingProgress": "Wird hochgeladen {{uploaded}} / {{total}} ({{percent}}%)",
+      "confirmingUpload": "Upload wird bestätigt…",
+      "uploadConfirmed": "Upload bestätigt: {{filename}}"
     },
     "syncDetails": {
       "title": "Synchronisierungsdetails",
@@ -1152,6 +1182,9 @@ export const de = {
       "discardDescription": "Inhalte dieses Synchronisierungselements, die noch nicht hochgeladen wurden, werden dauerhaft gelöscht. Andere Notizen und Cloud-Daten sind nicht betroffen.",
       "reportIssue": "Problem melden",
       "reportTitlePrefix": "[Sync] Desktop-Synchronisierung erfordert Aufmerksamkeit",
+      "stagedResumableTitle": "Fortsetzbare Anhangs-Uploads",
+      "stagedResumableProgress": "{{uploaded}} / {{total}} ({{percent}}%) hochgeladen, wird beim nächsten Sync fortgesetzt",
+      "stagedPendingUpload": "Wartet auf Upload ({{total}})",
       "reportPasteField": "Der Bericht ist zu lang zum automatischen Ausfüllen. Kopiere den folgenden Text in das Feld „{{field}}“ auf GitHub.",
       "reportCopyField": "Inhalt für „{{field}}“ kopieren",
       "operations": {
@@ -1177,6 +1210,10 @@ export const de = {
     }
   },
   "notebookTree": {
+    "copyId": "Notizbuch-ID kopieren",
+    "copyIdAfterSync": "Zum Kopieren der Notizbuch-ID synchronisieren",
+    "idCopied": "Notizbuch-ID kopiert: {{id}}",
+    "idCopyFailed": "Notizbuch-ID konnte nicht kopiert werden.",
     "dragNotebook": "Notizbuch „{{name}}“ verschieben",
     "expandCollapse": "Ausklappen/Einklappen",
     "collapse": "{{name}} einklappen",
@@ -1309,6 +1346,7 @@ export const de = {
       }
     },
     "imageCompressionTitle": "Notizbilder komprimieren",
+    "imageCompressionDescription": "Große Bilder vor dem Hochladen in WebP umwandeln, dabei die Breite langer Screenshots erhalten und kleine oder animierte Bilder überspringen. Deaktivieren, um Originale zu behalten.",
     "imageCompressionAria": "Notizbilder komprimieren",
     "showDescendantNotesTitle": "Notizen aus Unter-Notizbüchern anzeigen",
     "showDescendantNotesAria": "Notizen aus Unter-Notizbüchern in übergeordneten Notizbüchern anzeigen",
@@ -1444,6 +1482,7 @@ export const de = {
       "edit": "Farben bearbeiten",
       "import": "Importieren",
       "export": "Exportieren",
+      "exportManifest": "Design-Paket exportieren",
       "reset": "Standard wiederherstellen",
       "name": "Designname",
       "background": "Hintergrund",
@@ -1560,6 +1599,10 @@ export const de = {
       "version": "Version",
       "source": "Quelle",
       "installedAt": "Installiert",
+      "downloads": "Downloads",
+      "updatedAt": "Aktualisiert",
+      "author": "Autor",
+      "category": "Kategorie",
       "networkHosts": "Deklarierte Websites (Legacy-Metadaten)"
     },
     "updates": {
@@ -1581,6 +1624,7 @@ export const de = {
     "panel": "Plugin-Panel",
     "panelDescription": "Diese Oberfläche wird von einem aktivierten, vertrauenswürdigen Plugin bereitgestellt.",
     "sources": {
+      "official": "Offiziell",
       "verified": "Verifiziert",
       "community": "Community",
       "github": "GitHub-Sideload",
@@ -1604,8 +1648,25 @@ export const de = {
       "submissionRepository": "URL des einzureichenden GitHub-Repositorys",
       "precheck": "Vorabprüfung",
       "precheckRunning": "Vorabprüfung läuft…",
-      "precheckPassed": "Vorabprüfung bestanden. Fügen Sie plugins/{{id}}.json im Community-Repository hinzu, unter Verwendung derselben Repository-URL und Plugin-ID.",
-      "openSubmission": "Einreichungsanleitung öffnen"
+      "precheckPassedReady": "Vorabprüfung bestanden. Der Entwurf für plugins/{{id}}.json wurde automatisch ausgefüllt und kann als Pull Request eingereicht werden.",
+      "precheckPassed": "Vorabprüfung bestanden. Ergänzen Sie {{fields}} in plugins/{{id}}.json und öffnen Sie einen Pull Request.",
+      "openSubmission": "Pull Request auf GitHub erstellen",
+      "searchPlaceholder": "Plugins durchsuchen…",
+      "installedOnly": "Nur installierte",
+      "count": "{{count}} Plugins angezeigt",
+      "noMatches": "Keine passenden Plugins gefunden.",
+      "installed": "Installiert",
+      "official": "Offiziell",
+      "installFromUrl": "Über URL installieren",
+      "downloadsCount": "{{count}} Downloads",
+      "updatedRelative": "Aktualisiert {{time}}",
+      "updatedJustNow": "Gerade aktualisiert",
+      "sortLabel": "Plugins sortieren",
+      "sort": {
+        "default": "Standard",
+        "downloads": "Meiste Downloads",
+        "updated": "Zuletzt aktualisiert"
+      }
     },
     "toolbar": {
       "open": "Plugins",
@@ -2300,7 +2361,6 @@ export const de = {
     "imageBuildSource": "Image-Build-Quelle",
     "containerImageSources": {
       "official-ghcr": "GitHub Container Registry (GHCR)",
-      "official-cn-mirror": "Offizieller Festlandchina-Mirror",
       "custom": "Benutzerdefiniertes Image",
       "unknown": "Unbekannt"
     },
@@ -2699,12 +2759,14 @@ export const de = {
   },
   "options": {
     "memoDensity": {
-      "preview": "Vorschauliste",
+      "preview": "Vorschaukarten",
       "compact": "Kompaktliste"
     },
     "memoSort": {
       "updatedDesc": "Kürzlich aktualisiert",
+      "updatedAsc": "Älteste Aktualisierung",
       "createdDesc": "Erstellungszeit",
+      "createdAsc": "Älteste zuerst",
       "titleAsc": "Titel A–Z",
       "titleDesc": "Titel Z–A"
     },
@@ -2762,8 +2824,10 @@ export const de = {
     "listOptions": "Listenoptionen",
     "filterTitle": "Filter: {{label}}",
     "sortTitle": "Sortierung: {{label}}",
-    "previewList": "Vorschauliste",
+    "viewTitle": "Ansicht: {{label}}",
+    "previewList": "Vorschaukarten",
     "compactList": "Kompaktliste",
+    "showDescription": "Beschreibung anzeigen",
     "emptyTrashTitle": "Papierkorb leeren. Dies kann nicht rückgängig gemacht werden",
     "emptyTrash": "Leeren",
     "more": "Mehr",
@@ -2846,6 +2910,7 @@ export const de = {
     "title": "Anhang-Manager",
     "fileCount": "{{count}} Dateien",
     "imageCount": "{{count}} Bilder",
+    "showingRecentCount": "Neueste {{count}} angezeigt",
     "filters": {
       "all": "Alle",
       "image": "Bilder",
@@ -3074,7 +3139,10 @@ export const de = {
       "imageCompressing": "Bild wird komprimiert",
       "imagePreparing": "Bild wird verarbeitet",
       "waitingToUpload": "Wartet auf Upload",
-      "fileUploading": "Datei wird hochgeladen"
+      "fileUploading": "Datei wird hochgeladen",
+      "uploadingProgress": "Wird hochgeladen {{percent}}% ({{uploaded}} / {{total}})",
+      "confirmingUpload": "Wird auf Server bestätigt…",
+      "uploadConfirmed": "Upload bestätigt"
     },
     "notebookFallback": "Notizbuch",
     "saveAndBack": "Speichern und zurück zur Liste",
@@ -3382,6 +3450,25 @@ export const de = {
     "homepageSelected": "Ausgewählte Startseite"
   },
   "sharing": {
+    publicTab: "Öffentlicher Link",
+    internalTab: "Für Benutzer freigeben",
+    internalTitle: "Interne Schreibschutz-Freigabe",
+    internalMemoHint: "Ausgewählte Benutzer dieser Instanz können diese Notiz und Anhänge schreibgeschützt ansehen.",
+    internalNotebookHint: "Ausgewählte Benutzer dieser Instanz können dieses Notizbuch (inkl. Unter-Notizbücher) und Notizen schreibgeschützt ansehen.",
+    internalSearchPlaceholder: "Benutzer- oder Anzeigenamen suchen",
+    internalAddAction: "Freigeben",
+    internalNoRecipients: "Keine anderen aktiven Benutzer zum Freigeben verfügbar.",
+    internalNoMatches: "Keine passenden Benutzer gefunden.",
+    internalSharedUsersTitle: "Freigegeben für",
+    internalEmpty: "Noch für keine Benutzer freigegeben.",
+    internalReadOnlyBadge: "Schreibgeschützt",
+    internalRevoke: "Entfernen",
+    internalShareFailed: "Interne Freigabe konnte nicht aktualisiert werden.",
+    sharedWithMeEmpty: "Es wurden noch keine Notizen für dich freigegeben.",
+    sharedWithMeOffline: "„Für mich freigegeben“ ist nur online im Schreibschutzmodus verfügbar.",
+    sharedWithMeOwner: "Von {{owner}}",
+    sharedWithMeReadOnlyHint: "Schreibgeschützte Freigabe. Bearbeitung und lokale Offline-Synchronisierung sind deaktiviert.",
+    sharedWithMeNotebooksAll: "Alle",
     "individual": "Link zu einzelner Notiz",
     "createIndividual": "Link zu einzelner Notiz erstellen",
     "qrCode": "QR-Code",
@@ -3557,6 +3644,9 @@ export const de = {
     "codeBlock": "Codeblock",
     "copyCode": "Code kopieren",
     "copyCodeLineHint": "{{shortcut}} kopiert die aktuelle Zeile",
+    "codeBlockActions": "Codeblock-Aktionen",
+    "syncCodeLanguageAll": "Sprache auf alle Codeblöcke anwenden",
+    "syncCodeLanguagePlaintext": "Sprache nur auf Klartextblöcke anwenden",
     "codeCopied": "Kopiert",
     "codeCopyFailed": "Kopieren fehlgeschlagen",
     "codeLanguage": "Codesprache",
@@ -4059,6 +4149,7 @@ export const de = {
     "descriptionPlaceholder": "Beschreiben Sie kurz, wann und wie diese Vorlage verwendet werden soll",
     "noteTitle": "Standardmäßiger Notiztitel",
     "noteTitlePlaceholder": "z. B. [Wöchentlich] Unbenannte Notiz (leer lassen, um Vorlagennamen zu verwenden)",
+    "titleVariablesHint": "Unterstützte Variablen: {{date}}, {{date:YYYY/MM/DD}}, {{time}}, {{weekday}}, {{title}}, {{周次}}",
     "tags": "Voreingestellte Tags",
     "tagsPlaceholder": "z. B. Arbeit, Zusammenfassung (durch Kommas getrennt)",
     "content": "Markdown-Inhalt der Vorlage",

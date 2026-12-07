@@ -1,8 +1,9 @@
 import { useRef, useState, useEffect, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { FileText, Component, GitFork, PieChart, Table2, Workflow, Star, Check, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { FileText, Component, GitFork, PenTool, PieChart, Table2, Workflow, Star, Check, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { getMemoDisplayTitleWithCreatedAt, getMemoListTimestamp, type MemoSummary } from "@edgeever/shared";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { ConnectorProviderIcon, formatConnectorProviderShortName } from "@/components/settings/ConnectorProviderIcon";
 import { cn } from "@/lib/utils";
 import type { MemoListDensity, MemoSortMode } from "@/lib/app-helpers";
 import { MEMO_DRAG_MIME, setMemoDragPreview } from "@/lib/app-helpers";
@@ -45,8 +46,11 @@ export const MemoCard = ({
   dragMemoIds,
   isLast = false,
   isTrashView,
+  readOnlyShared = false,
+  sharedOwnerLabel = null,
   selectionMode,
   listDensity,
+  showCompactDescription,
   sortMode,
   multiSelectKeyDown,
   onOpen,
@@ -65,8 +69,11 @@ export const MemoCard = ({
   dragMemoIds: string[];
   isLast?: boolean;
   isTrashView: boolean;
+  readOnlyShared?: boolean;
+  sharedOwnerLabel?: string | null;
   selectionMode: boolean;
   listDensity: MemoListDensity;
+  showCompactDescription: boolean;
   sortMode: MemoSortMode;
   multiSelectKeyDown: boolean;
   onOpen: () => void;
@@ -240,7 +247,7 @@ export const MemoCard = ({
   };
 
   const handleDragStart = (event: DragEvent<HTMLElement>) => {
-    if (isTrashView || !isDesktopViewport() || dragMemoIds.length === 0) {
+    if (isTrashView || readOnlyShared || !isDesktopViewport() || dragMemoIds.length === 0) {
       event.preventDefault();
       return;
     }
@@ -264,14 +271,14 @@ export const MemoCard = ({
       return;
     }
 
-    if (selectionMode) {
+    if (!readOnlyShared && selectionMode) {
       event.preventDefault();
       event.stopPropagation();
       onToggle(event);
       return;
     }
 
-    if (shouldToggleSelection(event)) {
+    if (!readOnlyShared && shouldToggleSelection(event)) {
       handleModifierToggle(event);
       return;
     }
@@ -280,6 +287,7 @@ export const MemoCard = ({
   };
 
   const handleContextMenu = (event: MouseEvent<HTMLButtonElement>) => {
+    if (readOnlyShared) return;
     if (longPressPointRef.current) {
       event.preventDefault();
       event.stopPropagation();
@@ -343,16 +351,17 @@ export const MemoCard = ({
         : listTimestampLabel}
     </time>
   );
-  // Compact rows use two lines: title and date, then a one-line summary with tags.
   const CompactTypeIcon = diagramLabel
     ? DiagramIcon
     : tableLabel
       ? Table2
       : memo.poster
         ? FileText
-        : memo.infographic
-          ? PieChart
-          : null;
+        : memo.whiteboard
+          ? PenTool
+          : memo.infographic
+            ? PieChart
+            : null;
   const compactSummary = diagramLabel
     ? memo.diagramPreview
       ? t("diagram.listCounts", { nodes: memo.diagramPreview.nodeCount, edges: memo.diagramPreview.edgeCount })
@@ -363,33 +372,69 @@ export const MemoCard = ({
         : tableLabel
       : memo.poster
         ? t("poster.name")
-        : memo.infographic
-          ? t("infographic.name")
-          : memoExcerpt;
+        : memo.whiteboard
+          ? t("whiteboard.name")
+          : memo.infographic
+            ? t("infographic.name")
+            : memoExcerpt;
+  const connectorProviders = memo.connectorProviders ?? [];
+  const connectorBadges = connectorProviders.length > 0 ? (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-100/90 px-1 py-0.5 text-slate-600"
+          aria-label={t("connectors.linkedBadge.cardTooltip", {
+            providers: connectorProviders.map((id) => formatConnectorProviderShortName(id, t)).join(" / "),
+          })}
+        >
+          {connectorProviders.slice(0, 3).map((providerId) => (
+            <ConnectorProviderIcon
+              key={providerId}
+              providerId={providerId}
+              className={compact ? "size-3" : "size-3.5"}
+            />
+          ))}
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>
+        {t("connectors.linkedBadge.cardTooltip", {
+          providers: connectorProviders.map((id) => formatConnectorProviderShortName(id, t)).join(" / "),
+        })}
+      </TooltipContent>
+    </Tooltip>
+  ) : null;
   const compactBody = (
     <>
       <div className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold leading-5 tracking-[-0.012em] text-slate-950">
         {memo.isPinned && <Star className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500" />}
         {CompactTypeIcon && <CompactTypeIcon className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />}
         <span className="min-w-0 flex-1 truncate">{memoTitle}</span>
+        {connectorBadges}
+        {sharedOwnerLabel ? (
+          <span className="max-w-[7rem] shrink-0 truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+            {sharedOwnerLabel}
+          </span>
+        ) : null}
         {listTime}
       </div>
-      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-5 text-slate-500">
-        {/* The summary keeps at least half the line; long tags truncate instead. */}
-        <span className="min-w-[50%] flex-1 truncate">{compactSummary}</span>
-        {memo.tags.slice(0, 2).map((tag) => (
-          <span key={tag} className="min-w-0 max-w-[8rem] truncate tracking-tight text-slate-400">
-            #{tag}
-          </span>
-        ))}
-      </div>
+      {showCompactDescription && (
+        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs leading-5 text-slate-500">
+          {/* The summary keeps at least half the line; long tags truncate instead. */}
+          <span className="min-w-[50%] flex-1 truncate">{compactSummary}</span>
+          {memo.tags.slice(0, 2).map((tag) => (
+            <span key={tag} className="min-w-0 max-w-[8rem] truncate tracking-tight text-slate-400">
+              #{tag}
+            </span>
+          ))}
+        </div>
+      )}
     </>
   );
 
   return (
     <article
       data-memo-id={memo.id}
-      draggable={!isTrashView}
+      draggable={!isTrashView && !readOnlyShared}
       onDragStart={handleDragStart}
       className={cn(
         "edgeever-memo-divider group relative overflow-hidden border border-slate-100 bg-card transition lg:my-0.5 lg:rounded-lg lg:border lg:border-transparent lg:bg-transparent lg:shadow-none transition-all duration-200 select-none",
@@ -402,7 +447,10 @@ export const MemoCard = ({
             : "active:bg-slate-50 lg:hover:bg-workspace-hover"
       )}
     >
-      <div className={cn("flex items-center", compact ? "min-h-[52px]" : "min-h-[132px]")} data-memo-density={listDensity}>
+      <div
+        className={cn("flex min-h-[132px] items-center", compact && "min-h-[52px]", compact && !showCompactDescription && "min-h-11 lg:min-h-8")}
+        data-memo-density={listDensity}
+      >
         {showSelectionControl && (
           <Tooltip><TooltipTrigger asChild><button
             className="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70 focus-visible:ring-offset-2 lg:ml-3 lg:h-6 lg:w-6"
@@ -432,7 +480,7 @@ export const MemoCard = ({
             "min-w-0 flex-1 px-4 py-3.5 text-left touch-pan-y focus-visible:bg-slate-50 focus-visible:shadow-[inset_3px_0_0_rgb(148,163,184)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400/60 [-webkit-touch-callout:none] lg:py-3.5 transition-all duration-200",
             compact && "py-2 lg:py-1.5",
             showSelectionControl && "pl-3 lg:pl-3",
-            !isTrashView && !multiSelectKeyDown && "lg:cursor-grab lg:active:cursor-grabbing",
+            !isTrashView && !readOnlyShared && !multiSelectKeyDown && "lg:cursor-grab lg:active:cursor-grabbing",
             multiSelectKeyDown && "cursor-copy"
           )}
           onMouseMove={handleMouseMove}
@@ -476,6 +524,8 @@ export const MemoCard = ({
             </div>
           ) : memo.poster ? (
             <div className="flex items-center gap-1.5 text-xs text-slate-500"><FileText className="h-3.5 w-3.5" aria-hidden="true" /><span>{t("poster.name")}</span></div>
+          ) : memo.whiteboard ? (
+            <div className="flex items-center gap-1.5 text-xs text-slate-500"><PenTool className="h-3.5 w-3.5" aria-hidden="true" /><span>{t("whiteboard.name")}</span></div>
           ) : memo.infographic ? (
             <div className="flex items-center text-xs text-slate-500">
               <PieChart className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -509,6 +559,12 @@ export const MemoCard = ({
           )}
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
             {listTime}
+            {connectorBadges}
+            {sharedOwnerLabel ? (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                {t("sharing.sharedWithMeOwner", { owner: sharedOwnerLabel })}
+              </span>
+            ) : null}
             {memo.tags.slice(0, 3).map((tag) => (
               <span
                 key={tag}
@@ -520,14 +576,15 @@ export const MemoCard = ({
           </div>
           </>}
         </button>
-        {!selectionMode && (
+        {!selectionMode && !readOnlyShared && (
           <div
             className={cn(
               "hidden shrink-0 gap-1 opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover:opacity-100 lg:flex",
               // Compact rows are too short for stacked buttons; float them over the date instead.
               compact
                 ? "absolute right-1.5 top-1.5 flex-row rounded-md bg-card p-0.5 shadow-sm ring-1 ring-slate-200/70"
-                : "mr-2 mt-3 flex-col"
+                : "mr-2 mt-3 flex-col",
+              compact && !showCompactDescription && "top-1/2 -translate-y-1/2 [&_button:focus-visible]:ring-offset-0"
             )}
           >
             <Tooltip><TooltipTrigger asChild><button

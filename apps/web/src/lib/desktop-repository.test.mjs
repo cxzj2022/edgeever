@@ -94,6 +94,23 @@ describe("desktop repository notebook filters", () => {
       },
     });
   });
+
+  test("attaches a Chinese-segmented searchPlan when listing memos with a query", async () => {
+    await createDesktopRepository().listMemos({ q: "谷歌密码" });
+
+    expect(lastRequest).toEqual({
+      method: "memo.list",
+      params: {
+        notebookId: null,
+        q: "谷歌密码",
+        searchPlan: {
+          strictTokens: ["密码", "谷歌"],
+          relaxedGroups: [["密码"], ["谷歌"]],
+          coverageTerms: ["密码", "谷歌"],
+        },
+      },
+    });
+  });
 });
 
 describe("desktop repository memo saves", () => {
@@ -475,6 +492,23 @@ describe("desktop repository templates", () => {
       expect(calls.filter((call) => call.method === "memo.create")).toHaveLength(1);
     });
   });
+
+  test("renders template title placeholders when creating a memo from a cached desktop template", async () => {
+    await withSidecar({
+      "template.list": () => ({
+        templates: [{
+          ...desktopTemplate("tpl-vars"),
+          name: "每日反思",
+          title: "{{date:YYYY/MM/DD}} {{title}} {{unknown}}",
+        }],
+      }),
+      "memo.create": (params) => ({ memo: { id: "memo-vars", ...params } }),
+    }, async ({ stubApi }) => {
+      stubApi({ listTemplates: async () => ({ templates: [] }) });
+      const { memo } = await createDesktopRepository().useTemplate("tpl-vars", "nb-1", "zh-CN", "Asia/Shanghai");
+      expect(memo.title).toMatch(/^\d{4}\/\d{2}\/\d{2} 每日反思 \{\{unknown\}\}$/);
+    });
+  });
 });
 
 describe("desktop repository resources", () => {
@@ -493,6 +527,42 @@ describe("desktop repository resources", () => {
       stubApi({ getResourceResponse: async (url, init) => { urls.push([url, init]); return new Response("bytes"); } });
       expect(await (await createDesktopRepository().readResource("res/1")).text()).toBe("bytes");
       expect(urls).toEqual([["/api/v1/resources/res%2F1/blob", { cache: "no-store" }]]);
+    });
+  });
+
+  test("prefers the native desktop resource cache when available and falls back on error", async () => {
+    await withSidecar({}, async ({ stubApi }) => {
+      const previousRead = window.edgeeverDesktop.readResource;
+      const requested = [];
+      let apiHits = 0;
+      stubApi({
+        getResourceResponse: async () => {
+          apiHits += 1;
+          return new Response("remote-bytes", { headers: { "content-type": "application/json" } });
+        },
+      });
+      try {
+        window.edgeeverDesktop.readResource = async (id) => {
+          requested.push(id);
+          return {
+            type: "application/vnd.excalidraw+json",
+            bytes: new TextEncoder().encode('{"type":"excalidraw"}'),
+          };
+        };
+        const cachedBlob = await createDesktopRepository().readResource("res_wb_1");
+        expect(cachedBlob.type).toBe("application/vnd.excalidraw+json");
+        expect(await cachedBlob.text()).toBe('{"type":"excalidraw"}');
+        expect(requested).toEqual(["res_wb_1"]);
+        expect(apiHits).toBe(0);
+
+        window.edgeeverDesktop.readResource = async () => {
+          throw new Error("cache unavailable");
+        };
+        expect(await (await createDesktopRepository().readResource("res_wb_2")).text()).toBe("remote-bytes");
+        expect(apiHits).toBe(1);
+      } finally {
+        window.edgeeverDesktop.readResource = previousRead;
+      }
     });
   });
 
@@ -530,6 +600,76 @@ describe("desktop repository resources", () => {
       await settle();
       expect(refreshes).toBe(1);
     }, { bridge: { apiBaseUrl: "https://notes.example.com/", listStagedResources: async () => [{ id: "stage-1", memoId: "memo-1", name: "shot.png", type: "image/png", size: 10 }] } });
+  });
+
+  test("persists the full server summary across cached loads and emits a refresh event", async () => {
+    const storageMap = new Map();
+    const previousStorage = Object.getOwnPropertyDescriptor(window, "localStorage");
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key) => storageMap.get(key) ?? null,
+        setItem: (key, value) => { storageMap.set(key, value); },
+        removeItem: (key) => { storageMap.delete(key); },
+      },
+    });
+    const serverSummary = { totalCount: 18967, totalBytes: 6028160339, imageCount: 18112, attachmentCount: 855 };
+    const refreshedDetails = [];
+    try {
+      await withSidecar({
+        "resource.list": () => ({
+          resources: [desktopResource("res-1")],
+          summary: { totalCount: 500, totalBytes: 476000000, imageCount: 442, attachmentCount: 58 },
+        }),
+        "resource.cache": () => ({ ok: true }),
+      }, async ({ stubApi }) => {
+        const previousDispatch = window.dispatchEvent;
+        window.dispatchEvent = (event) => {
+          if (event.type === "edgeever:resources-refreshed") refreshedDetails.push(event.detail);
+          return previousDispatch(event);
+        };
+        stubApi({
+          listResources: async () => ({
+            resources: [desktopResource("res-remote")],
+            summary: serverSummary,
+          }),
+        });
+        const repo = createDesktopRepository();
+        const first = await repo.listResources();
+        // Before the first remote refresh completes, only the local + staged summary is known.
+        expect(first.summary).toEqual({ totalCount: 501, totalBytes: 476000010, imageCount: 443, attachmentCount: 58 });
+        await settle();
+        expect(refreshedDetails).toHaveLength(1);
+        expect(refreshedDetails[0].summary).toEqual({
+          totalCount: 18968,
+          totalBytes: 6028160349,
+          imageCount: 18113,
+          attachmentCount: 855,
+        });
+        expect(refreshedDetails[0].resources.map((resource) => resource.url)).toEqual([
+          "edgeever-staged://stage-1",
+          "edgeever-resource://resource/res-remote",
+        ]);
+
+        // Subsequent opens reuse the persisted server summary immediately instead of reverting to local 500.
+        const second = await repo.listResources();
+        expect(second.summary).toEqual({
+          totalCount: 18968,
+          totalBytes: 6028160349,
+          imageCount: 18113,
+          attachmentCount: 855,
+        });
+        await settle();
+      }, {
+        bridge: {
+          apiBaseUrl: "https://notes.example.com/",
+          listStagedResources: async () => [{ id: "stage-1", memoId: "memo-1", name: "shot.png", type: "image/png", size: 10 }],
+        },
+      });
+    } finally {
+      if (previousStorage) Object.defineProperty(window, "localStorage", previousStorage);
+      else delete window.localStorage;
+    }
   });
 
   test("returns the empty cache offline and fills it from the server online", async () => {

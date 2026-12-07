@@ -1,22 +1,44 @@
 import { useRef, useState, useSyncExternalStore, type DragEvent } from "react";
-import { CheckCircle2, ExternalLink, FileText, FileUp, Folder, Info, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileUp, Folder, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { Notebook } from "@edgeever/shared";
 import type { ImportFile, ImportFormat, ImportIssue } from "@edgeever/shared/note-import/types";
 import { canConfirmImportDestination, type NoteImportController } from "@/lib/note-import/controller";
 import { getImportFileAccept } from "@/lib/note-import/file-accept";
 import { EVERNOTE_MIGRATION_BLOG_URL } from "@/lib/routes";
-import { getImportSources } from "./import-sources";
+import { SpreadsheetPreview } from "./SpreadsheetPreview";
+import { getImportSources, IMPORT_SOURCE_GROUPS } from "./import-sources";
+import { ImportSourceIcon } from "./ImportSourceIcon";
+
+const TruncatedPathTooltip = ({ path, className }: { path?: string; className: string }) => {
+  if (!path) return null;
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <p tabIndex={0} className={`${className} rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring`}>
+            {path}
+          </p>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-sm break-all font-mono text-xs">
+          {path}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
 
 export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller: NoteImportController; onOpenMemo: (memoId: string, notebookId: string) => void }) => {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const { t, i18n } = useTranslation();
   const importSources = getImportSources(i18n.resolvedLanguage);
+  const importSourceList = Object.values(importSources);
   const files = useRef<HTMLInputElement>(null);
   const directory = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -25,7 +47,9 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
   const summary = state.summary;
   const failure = state.outcome?.failure;
   const markdown = state.format === "markdown";
-  const allowWorkspaceRoot = !markdown || Boolean(state.keepMarkdownRoot);
+  const spreadsheet = state.format === "spreadsheet";
+  const needsNotebook = markdown || spreadsheet;
+  const allowWorkspaceRoot = !needsNotebook || Boolean(state.keepMarkdownRoot);
   const canConfirmDestination = canConfirmImportDestination(state);
 
   const selectFiles = (input: HTMLInputElement, folder: boolean) => {
@@ -134,7 +158,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
     }
   };
 
-  const errorText = (code: string) => t(`noteImport.errors.${code}`, { defaultValue: code });
+  const errorText = (code: string) => t([`spreadsheetImport.${code}`, `noteImport.errors.${code}`], { defaultValue: code });
   const issueText = (issue: ImportIssue) =>
     t(markdown && issue.code === "missingAttachment" ? "noteImport.missingMarkdownAttachment" : `noteImport.issues.${issue.code}`, {
       defaultValue: issue.code,
@@ -151,7 +175,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
     return parent ? `${destinationPath(parent)} / ${notebook.name}` : notebook.name;
   };
   const destination = destinationsById.get(state.parentId);
-  const selectedParentId = markdown ? destination?.id : state.parentId;
+  const selectedParentId = needsNotebook ? destination?.id : state.parentId;
   const destinationValue = selectedParentId || (!state.parentId && allowWorkspaceRoot ? "__root" : "");
   const markdownDestination = [
     destination ? destinationPath(destination) : undefined,
@@ -161,38 +185,8 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
     controller.hide();
     onOpenMemo(memoId, notebookId);
   };
-  const formatHintNotice =
-    state.format === "notion" || state.format === "siyuan" || state.format === "flomo"
-      ? t(`noteImport.${state.format}Hint`)
-      : null;
-  const obsidianAttachmentOption = state.format === "obsidian" ? (
-    <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-      <div className="space-y-1">
-        <label htmlFor="import-unreferenced-attachments" className="text-xs font-medium">{t("noteImport.unreferencedAttachments")}</label>
-        <p className="text-xs text-muted-foreground">{t("noteImport.unreferencedAttachmentsHint")}</p>
-      </div>
-      <Switch
-        id="import-unreferenced-attachments"
-        checked={state.includeUnreferencedAttachments}
-        disabled={busy}
-        onCheckedChange={controller.setIncludeUnreferencedAttachments}
-      />
-    </div>
-  ) : null;
-  const evernoteAttachmentOption = state.format === "evernote" ? (
-    <div className="flex items-center justify-between gap-4 rounded-lg border p-3">
-      <div className="space-y-1">
-        <label htmlFor="import-skip-invalid-attachments" className="text-xs font-medium">{t("noteImport.skipInvalidEvernoteAttachments")}</label>
-        <p className="text-xs text-muted-foreground">{t("noteImport.skipInvalidEvernoteAttachmentsHint")}</p>
-      </div>
-      <Switch
-        id="import-skip-invalid-attachments"
-        checked={state.skipInvalidEvernoteAttachments}
-        disabled={busy}
-        onCheckedChange={controller.setSkipInvalidEvernoteAttachments}
-      />
-    </div>
-  ) : null;
+  const hasIssues = state.issues.length > 0;
+  const hasWarningsOrErrors = (summary?.errors ?? 0) > 0 || (summary?.warnings ?? 0) > 0;
 
   return (
     <Dialog
@@ -201,86 +195,88 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
         if (!open) controller.dismiss();
       }}
     >
-      <DialogContent className="flex max-h-[90dvh] flex-col gap-5 overflow-hidden sm:max-w-xl">
+      <DialogContent className={`flex max-h-[90dvh] flex-col gap-5 overflow-hidden ${spreadsheet && state.phase === "ready" ? "sm:max-w-5xl" : "sm:max-w-xl"}`}>
         <DialogHeader>
-          <DialogTitle className="px-8 text-lg font-semibold tracking-tight sm:pl-0">{t(markdown ? "noteImport.markdownImport" : "noteImport.title")}</DialogTitle>
+          <DialogTitle className="px-8 text-lg font-semibold tracking-tight sm:pl-0">{t("noteImport.importNotes")}</DialogTitle>
           <DialogDescription className="sr-only">
-            {t(markdown ? "noteImport.markdownHint" : "noteImport.description")}
+            {t(spreadsheet ? "spreadsheetImport.hint" : markdown ? "noteImport.markdownHint" : "noteImport.description")}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-h-0 space-y-5 overflow-y-auto pr-1">
+        <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
           {state.phase === "idle" ? (
             <div className="space-y-4">
-              <div className="space-y-2">
-                <span id="note-import-source" className="text-xs font-medium text-muted-foreground">
-                  {t("noteImport.sourceType")}
-                </span>
-                <ToggleGroup
-                  type="single"
-                  aria-labelledby="note-import-source"
-                  className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
-                  value={state.format}
-                  onValueChange={value => {
-                    if (value) controller.setFormat(value as ImportFormat);
-                  }}
-                >
-                  {Object.entries(importSources).map(([format, { label, logo, formatHint }]) => {
-                    const active = state.format === format;
-                    return (
-                      <ToggleGroupItem
-                        key={format}
-                        value={format}
-                        variant="outline"
-                        className={`flex h-auto w-full flex-col items-start gap-1.5 rounded-lg border p-3 text-left transition-all ${
-                          active
-                            ? "border-primary/80 bg-primary/5 text-foreground ring-1 ring-primary/20 shadow-2xs"
-                            : "border-border/60 bg-card hover:border-border hover:bg-muted/30 text-muted-foreground"
-                        }`}
-                      >
-                        <div className="flex w-full items-center justify-between gap-1.5">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {logo ? <img src={logo} alt="" className="size-4 shrink-0 object-contain" /> : <FileText aria-hidden="true" className="size-4 shrink-0" />}
-                            <span className="truncate text-xs font-medium text-foreground">{label}</span>
-                          </div>
-                          {active ? <span className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
-                        </div>
-                        <span className="font-mono text-[11px] text-muted-foreground">{formatHint}</span>
-                      </ToggleGroupItem>
-                    );
-                  })}
-                </ToggleGroup>
-              </div>
-
-              {obsidianAttachmentOption}
-              {evernoteAttachmentOption}
-              {formatHintNotice ? (
-                <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                  <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
-                  <span>{formatHintNotice}</span>
-                </div>
-              ) : null}
+              <ToggleGroup
+                type="single"
+                aria-label={t("noteImport.sourceType")}
+                className="flex flex-col items-stretch gap-3"
+                value={state.format}
+                onValueChange={value => {
+                  if (value) controller.setFormat(value as ImportFormat);
+                }}
+              >
+                {IMPORT_SOURCE_GROUPS.map((group) => {
+                  const sources = importSourceList.filter((source) => source.group === group);
+                  return (
+                    <div key={group} className="space-y-1.5">
+                      <span className="block text-xs font-medium text-muted-foreground">
+                        {t(group === "file" ? "noteImport.fileSources" : "noteImport.appSources")}
+                      </span>
+                      <div className={group === "file" ? "grid grid-cols-2 gap-2" : "grid grid-cols-2 gap-2 sm:grid-cols-3"}>
+                        {sources.map((source) => {
+                          const active = state.format === source.format;
+                          return (
+                            <ToggleGroupItem
+                              key={source.format}
+                              value={source.format}
+                              variant="outline"
+                              className={`flex h-auto w-full flex-col items-start gap-1 rounded-lg border px-2.5 py-2 text-left transition-all ${
+                                active
+                                  ? "border-primary/80 bg-primary/5 text-foreground ring-1 ring-primary/20 shadow-2xs"
+                                  : "border-border/60 bg-card hover:border-border hover:bg-muted/30 text-muted-foreground"
+                              }`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1.5">
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <ImportSourceIcon source={source} />
+                                  <span className="truncate text-xs font-medium text-foreground">{source.label}</span>
+                                </div>
+                                {active ? <span className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
+                              </div>
+                              <span className="w-full truncate font-mono text-[11px] leading-4 text-muted-foreground">{source.formatHint}</span>
+                            </ToggleGroupItem>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </ToggleGroup>
 
               {/* Dropzone Container */}
               <div
-                className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all sm:p-7 ${
+                className={`relative flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition-all sm:p-6 ${
                   isDragging
                     ? "border-primary bg-primary/5 scale-[0.99]"
                     : "border-border/70 bg-muted/15 hover:border-border hover:bg-muted/30"
                 }`}
+                onClick={event => {
+                  if (event.target instanceof Element && event.target.closest("button")) return;
+                  files.current?.click();
+                }}
                 onDragEnter={handleDragEnter}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
               >
-                <div className="mb-3 flex size-11 items-center justify-center rounded-full border border-border/50 bg-background text-muted-foreground shadow-2xs">
-                  <Upload className="size-5" />
+                <div className="mb-2.5 flex size-10 items-center justify-center rounded-full border border-border/50 bg-background text-muted-foreground shadow-2xs">
+                  <Upload className="size-4.5" />
                 </div>
                 <p className="text-sm font-medium text-foreground">
-                  {t("noteImport.dropzoneTitle")}
+                  {t(spreadsheet ? "noteImport.dropzoneFileTitle" : "noteImport.dropzoneTitle")}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t(markdown ? "noteImport.markdownHint" : "noteImport.dropzoneHint")}
+                  {t(spreadsheet ? "spreadsheetImport.hint" : markdown ? "noteImport.markdownHint" : "noteImport.dropzoneHint")}
                 </p>
 
                 <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
@@ -294,7 +290,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                     <FileUp className="size-3.5" />
                     {t(markdown ? "noteImport.chooseMarkdownFile" : "noteImport.files")}
                   </Button>
-                  <Button
+                  {!spreadsheet && <Button
                     type="button"
                     variant="outline"
                     size="sm"
@@ -303,14 +299,7 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                   >
                     <Folder className="size-3.5" />
                     {t("noteImport.folder")}
-                  </Button>
-                </div>
-
-                <div className="mt-3.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span>{t("noteImport.supportedFormats")}</span>
-                  <span className="font-mono rounded border border-border/50 bg-background/80 px-1.5 py-0.5 text-foreground/80">
-                    {importSources[state.format].formatHint}
-                  </span>
+                  </Button>}
                 </div>
               </div>
             </div>
@@ -339,16 +328,11 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
             <div className="flex flex-col items-center justify-center rounded-xl border border-border/60 bg-muted/20 py-10 px-6 text-center" role="status">
               <LoaderCircle className="size-8 animate-spin text-primary" />
               <p className="mt-3 text-sm font-medium text-foreground">{t("noteImport.scanning")}</p>
-              <p className="mt-1 max-w-md truncate font-mono text-xs text-muted-foreground" title={state.scanningPath}>
-                {state.scanningPath}
-              </p>
+              <TruncatedPathTooltip path={state.scanningPath} className="mt-1 max-w-md truncate font-mono text-xs text-muted-foreground" />
             </div>
           ) : null}
 
-          {state.phase === "scanning" || state.phase === "ready" ? obsidianAttachmentOption : null}
-          {state.phase === "scanning" || state.phase === "ready" ? evernoteAttachmentOption : null}
-
-          {summary ? (
+          {summary && !spreadsheet ? (
             <dl className="grid grid-cols-3 gap-3 rounded-xl border border-border/60 bg-muted/30 p-4 text-center">
               {([ ["notebooks", summary.notebooks], ["notes", summary.notes], ["resources", summary.resources] ] as const).map(([label, count]) => (
                 <div key={label} className="space-y-1">
@@ -376,19 +360,25 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                     ))}
                   </SelectContent>
                 </Select>
-                {markdown && state.destinationStatus === "loading" && (
+                {needsNotebook && state.destinationStatus === "loading" && (
                   <p role="status" className="text-xs text-muted-foreground">{t("workspace.loading.notebooks")}</p>
                 )}
-                {markdown && state.destinationStatus === "error" && (
+                {needsNotebook && state.destinationStatus === "error" && (
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <p role="status">{t("noteImport.destinationLoadFailed")}</p>
                     <Button type="button" size="sm" variant="ghost" onClick={() => void controller.refreshDestinations()}>{t("common.refresh")}</Button>
                   </div>
                 )}
-                {markdown && state.destinationStatus === "ready" && state.parentId && !destination && (
+                {needsNotebook && state.destinationStatus === "ready" && state.parentId && !destination && (
                   <p role="status" className="text-xs text-muted-foreground">{errorText("missingParent")}</p>
                 )}
               </div>
+              {state.format === "obsidian" && (
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-xs font-medium" htmlFor="import-unreferenced-attachments">{t("noteImport.unreferencedAttachments")}</label>
+                  <Switch id="import-unreferenced-attachments" checked={state.includeUnreferencedAttachments} disabled={busy} onCheckedChange={controller.setIncludeUnreferencedAttachments} />
+                </div>
+              )}
               {markdown && state.markdownFolderName && (
                 <div className="flex items-center justify-between gap-3">
                   <label className="text-xs font-medium" htmlFor="note-import-keep-markdown-root">{t("noteImport.keepMarkdownRoot")}</label>
@@ -404,7 +394,8 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                   <button type="button" className="cursor-pointer text-foreground underline underline-offset-2" onClick={() => directory.current?.click()}>{t("noteImport.folder")}</button>
                 </p>
               )}
-              {(!markdown || Boolean(summary?.notebooks)) && (
+              {spreadsheet && summary?.spreadsheet && <SpreadsheetPreview preview={summary.spreadsheet} pending={state.mappingPending} onChange={controller.configureSheet} />}
+              {(!needsNotebook || Boolean(summary?.notebooks)) && (
               <div className="space-y-1.5">
                 <span className="text-xs font-medium text-muted-foreground">{t("noteImport.folderPreview")}</span>
                 <div className="max-h-48 overflow-y-auto rounded-lg border border-border/70 bg-card p-3">
@@ -447,42 +438,14 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                   style={{ width: `${state.progress.total ? (state.progress.completed / state.progress.total) * 100 : 0}%` }}
                 />
               </div>
-              <p className="truncate font-mono text-xs text-muted-foreground" title={state.progress.path}>
-                {state.progress.path}
-              </p>
+              <TruncatedPathTooltip path={state.progress.path} className="truncate font-mono text-xs text-muted-foreground" />
             </div>
-          ) : null}
-
-          {(state.phase === "ready" || state.phase === "finished") && state.issues.length > 0 ? (
-            <details className="rounded-xl border border-border/70 bg-card p-3" open>
-              <summary className="cursor-pointer text-xs font-medium text-foreground/80 hover:text-foreground">
-                {t("noteImport.issueCounts", { errors: summary?.errors ?? 0, warnings: summary?.warnings ?? 0 })}
-              </summary>
-              <ul className="mt-3 space-y-2.5 text-xs">
-                {state.issues.map(issue => (
-                  <li key={issue.key} className="break-words space-y-0.5">
-                    <p className={issue.severity === "error" ? "font-medium text-destructive" : "text-muted-foreground"}>
-                      {issueText(issue)}
-                    </p>
-                    <p className="break-all font-mono text-[11px] text-muted-foreground/80">
-                      {issue.path}
-                      {issue.detail && issue.code !== "ignoredTags" ? ` · ${issue.detail}` : ""}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              {summary && state.issues.length < summary.errors + summary.warnings ? (
-                <Button size="sm" variant="ghost" className="mt-2 text-xs" onClick={() => void controller.more("issue")}>
-                  {t("noteImport.more")}
-                </Button>
-              ) : null}
-            </details>
           ) : null}
 
           {state.outcome ? (
             <div className="space-y-2 rounded-xl border border-border/60 bg-muted/20 p-4" role="status">
               <p className="flex items-center gap-2 text-sm font-medium">
-                {state.outcome.completed === summary?.notes ? (
+                {state.outcome.completed === summary?.notes && !hasWarningsOrErrors ? (
                   <CheckCircle2 className="size-4 text-emerald-600" />
                 ) : (
                   <TriangleAlert className="size-4 text-amber-600" />
@@ -503,6 +466,35 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
                 </p>
               ) : null}
             </div>
+          ) : null}
+
+          {(state.phase === "finished" || (state.phase === "ready" && (summary?.errors ?? 0) > 0)) && hasIssues ? (
+            <details
+              className={`rounded-xl border p-3 ${(summary?.errors ?? 0) > 0 ? "border-destructive/40 bg-destructive/5" : "border-amber-500/30 bg-amber-500/5"}`}
+              open
+            >
+              <summary className="cursor-pointer text-xs font-medium text-foreground hover:text-foreground">
+                {t("noteImport.issueCounts", { errors: summary?.errors ?? 0, warnings: summary?.warnings ?? 0 })}
+              </summary>
+              <ul className="mt-3 space-y-2.5 text-xs">
+                {state.issues.map(issue => (
+                  <li key={issue.key} className="break-words space-y-0.5">
+                    <p className={issue.severity === "error" ? "font-medium text-destructive" : "font-medium text-foreground/90"}>
+                      {issueText(issue)}
+                    </p>
+                    <p className="break-all font-mono text-[11px] text-muted-foreground">
+                      {issue.path}
+                      {issue.detail && issue.code !== "ignoredTags" ? ` · ${issue.detail}` : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+              {summary && state.issues.length < summary.errors + summary.warnings ? (
+                <Button size="sm" variant="ghost" className="mt-2 text-xs" onClick={() => void controller.more("issue")}>
+                  {t("noteImport.more")}
+                </Button>
+              ) : null}
+            </details>
           ) : null}
 
           {state.error ? (
@@ -536,13 +528,13 @@ export const ThirdPartyImportDialog = ({ controller, onOpenMemo }: { controller:
         </div>
 
         <DialogFooter className="gap-2 sm:justify-between border-t border-border/40 pt-3">
-          <Button asChild variant="ghost" size="sm" className="px-0 text-muted-foreground hover:text-foreground">
+          {!spreadsheet && <Button asChild variant="ghost" size="sm" className="px-0 text-muted-foreground hover:text-foreground">
             <a href={EVERNOTE_MIGRATION_BLOG_URL} target="_blank" rel="noopener noreferrer">
               <ExternalLink className="mr-1 size-3.5" />
               {t("noteImport.guide")}
             </a>
-          </Button>
-          <div className="flex flex-wrap justify-end gap-2">
+          </Button>}
+          <div className="ml-auto flex flex-wrap justify-end gap-2">
             <Button variant="outline" size="sm" onClick={busy ? controller.cancel : controller.dismiss}>
               {t(busy ? "noteImport.cancel" : "noteImport.close")}
             </Button>

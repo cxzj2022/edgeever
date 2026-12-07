@@ -18,7 +18,8 @@ import {
   companionFailureDiagnostics,
   fitCompanionTurnBody,
   sealCompanionProcess,
-} from "@edgeever/shared";
+} from "@edgeever/shared/companion";
+import { createClientUuid } from "@edgeever/shared/client-id";
 import { throwIfAborted } from "./abort-signal";
 import { createClientAiModel } from "./ai-model";
 
@@ -194,7 +195,7 @@ export const streamDirectCompanion = async (
         execute: async (input: unknown) => {
           sealProcess();
           const pending: CompanionToolCall = {
-            id: crypto.randomUUID(), name: definition.name, status: "running", effects: [],
+            id: createClientUuid(), name: definition.name, status: "running", effects: [],
           };
           tools = [...tools, pending];
           options.onEvent({ type: "tools", tools, todos, questions });
@@ -245,6 +246,9 @@ export const streamDirectCompanion = async (
         }),
       };
     });
+    // Mark the end of the prompt so Anthropic can reuse the tools, instructions and messages on later agent steps.
+    const lastMessage = messages.at(-1);
+    if (lastMessage && prepared.tools.length) lastMessage.providerOptions = { anthropic: { cacheControl: { type: "ephemeral" } } };
     const result = streamText({
       ...generation,
       messages,

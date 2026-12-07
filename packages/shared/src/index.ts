@@ -19,6 +19,7 @@ export * from "./native-attachment-content";
 export * from "./backup";
 export * from "./client-display-size";
 export * from "./github-feedback";
+export * from "./image-compression";
 export * from "./image-display";
 export * from "./image-gallery";
 export * from "./image-referrer";
@@ -37,6 +38,7 @@ export * from "./revision-diff";
 export * from "./resource-links";
 export * from "./schemas";
 export * from "./sharing";
+export * from "./search-segmentation";
 export * from "./notebook-site";
 export * from "./sync";
 export * from "./desktop-rpc";
@@ -70,6 +72,7 @@ export { attachDiagramScroll } from "./diagram-scroll";
 export * from "./front-matter";
 
 export * from "./poster";
+export * from "./whiteboard";
 
 export * from "./poster-fonts";
 export * from "./poster-platforms";
@@ -87,3 +90,5 @@ export * from "./publish-image";
 
 export * from "./table-sync";
 export * from "./client-id";
+export * from "./template-title";
+export * from "./connectors";

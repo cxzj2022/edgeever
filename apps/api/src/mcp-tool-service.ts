@@ -1,7 +1,9 @@
 import { requestPosterRender, readPosterRenderJob, posterRenderJob } from "./poster-render-service";
 import { applyPosterEdits, compilePosterMemo, posterCapabilities } from "./mcp-poster-tools";
+import { CONNECTOR_MCP_TOOL_NAMES, callConnectorMcpTool } from "./mcp-connector-tools";
+import { scheduleSearchBackfillFromContext } from "./memo-search-index";
 import { resolveObjectStorage } from "./object-storage";
-import { hasPosterDocumentMarker, parsePosterDocument, serializePosterDocument } from "@edgeever/shared";
+import { hasPosterDocumentMarker, hasWhiteboardDocumentMarker, parsePosterDocument, renderTemplateTitle, serializePosterDocument } from "@edgeever/shared";
 import {
   AiPromptTemplateCreateSchema,
   AiPromptTemplateUpdateSchema,
@@ -218,10 +220,11 @@ const includeAllMemoFormats = (format: unknown) => {
 };
 
 const projectMcpMemo = (memo: MemoSummary | MemoDetail) => {
-  if (!("contentMarkdown" in memo) || memo.poster
+  if (!("contentMarkdown" in memo) || memo.poster || memo.whiteboard
     || hasDiagramDocumentMarker(memo.contentMarkdown)
     || hasTableDocumentMarker(memo.contentMarkdown)
-    || hasInfographicDocumentMarker(memo.contentMarkdown)) {
+    || hasInfographicDocumentMarker(memo.contentMarkdown)
+    || hasWhiteboardDocumentMarker(memo.contentMarkdown)) {
     return memo;
   }
   const { contentJson, contentText, ...markdownMemo } = memo;
@@ -304,16 +307,25 @@ export const callMcpTool = async (
   const assertBulkMemoAccess = (memoIds: string[], deletedState: 0 | 1, action: string) =>
     assertMemoNotebookWriteAccess(c.env.storage.db, auth.workspaceId, memoIds, notebookAccess, action, deletedState);
 
+  if (CONNECTOR_MCP_TOOL_NAMES.has(name)) {
+    return callConnectorMcpTool(c, auth, name, args, {
+      assertWorkspaceResourcesAllowed,
+      assertMcpMutationAllowed,
+    });
+  }
+
   switch (name) {
     case "get_current_user": {
       return await getCurrentWorkspaceIdentity(c.env.storage.db, auth);
     }
     case "search_memos": {
       assertScope(auth, "read:memos");
+      const query = getOptionalString(args.query);
+      if (query?.trim()) scheduleSearchBackfillFromContext(c);
       return {
         memos: await searchMemoSummaries(c.env.storage.db, {
           workspaceId: auth.workspaceId,
-          query: getOptionalString(args.query),
+          query,
           notebookId: getOptionalString(args.notebookId),
           tags: getOptionalStringArray(args.tags),
           createdAfter: getOptionalString(args.createdAfter),
@@ -502,6 +514,7 @@ export const callMcpTool = async (
     }
     case "create_memo": {
       assertScope(auth, "write:memos");
+      const includeAllFormats = includeAllMemoFormats(args.format);
       const notebookId = getRequiredString(args.notebookId, "notebookId");
       assertNotebookAccess(notebookAccess, "write", notebookId, "create a memo");
       const actor = getAuditActor(c);
@@ -517,7 +530,10 @@ export const callMcpTool = async (
         updatedAt: getOptionalString(args.updatedAt) ?? undefined,
       }, actor, actorLabel, bind ?? undefined));
 
-      return { memo, ...(resourceIds.length ? { resources: await listResourcesForMemo(c.env.storage.db, auth.workspaceId, memo.id) } : {}) };
+      return {
+        memo: includeAllFormats ? memo : projectMcpMemo(memo),
+        ...(resourceIds.length ? { resources: await listResourcesForMemo(c.env.storage.db, auth.workspaceId, memo.id) } : {}),
+      };
     }
     case "create_resource_upload_url": {
       assertScope(auth, "write:resources");
@@ -755,6 +771,7 @@ export const callMcpTool = async (
     }
     case "update_memo": {
       assertScope(auth, "write:memos");
+      const includeAllFormats = includeAllMemoFormats(args.format);
       const memoId = getRequiredString(args.memoId, "memoId");
       if (notebookAccess.restricted) {
         const existing = await getMemoDetail(c.env.storage.db, auth.workspaceId, memoId);
@@ -787,6 +804,13 @@ export const callMcpTool = async (
           throw new AppError(
             "infographic_update_required",
             "Infographic content cannot be replaced through update_memo.",
+            400,
+          );
+        }
+        if (existing && hasWhiteboardDocumentMarker(existing.contentMarkdown)) {
+          throw new AppError(
+            "whiteboard_update_required",
+            "Whiteboard content cannot be replaced through update_memo.",
             400,
           );
         }
@@ -823,7 +847,7 @@ export const callMcpTool = async (
       }
 
       return {
-        memo: result.memo,
+        memo: includeAllFormats ? result.memo : projectMcpMemo(result.memo),
         ...(resourceIds.length ? { resources: await listResourcesForMemo(c.env.storage.db, auth.workspaceId, memoId) } : {}),
       };
     }
@@ -1305,7 +1329,7 @@ export const callMcpTool = async (
       if (!template) throw new AppError("not_found", "Template not found", 404);
       const memo = await createMemoRecord(c.env.storage.db, auth.workspaceId, {
         notebookId: getRequiredString(args.notebookId, "notebookId"),
-        title: template.title ?? undefined,
+        title: template.title ? renderTemplateTitle(template.title, { templateName: template.name }) : undefined,
         contentMarkdown: template.contentMarkdown,
         tags: template.tags,
       }, getAuditActor(c), getActorLabel(c));

@@ -65,6 +65,8 @@ storage are ready.
 The official image is `ghcr.io/tianma-if/edgeever` and supports `linux/amd64`
 and `linux/arm64`. Pin `EDGE_EVER_VERSION` to a release tag in production.
 
+> Starting after `v2.43.0`, Tencent Cloud TCR image hosting is deprecated and no longer updated. Users who previously deployed with `--mirror tcr` should rerun `curl -fsSL https://edgeever.org/install.sh | bash -s -- --image ghcr.io/tianma-if/edgeever`, or manually set `EDGE_EVER_IMAGE` in `~/edgeever/.env` to `ghcr.io/tianma-if/edgeever` (rerunning the command above also refreshes `~/edgeever/update.sh` when automatic updates are enabled); existing passwords and the `/data` volume remain intact.
+
 Compose creates one named volume. Everything that must survive a container
 replacement is under `/data`:
 
@@ -95,7 +97,7 @@ Common environment variables:
 | `EDGE_EVER_SESSION_TTL_DAYS`           | `400`   | Login session lifetime                                      |
 | `EDGE_EVER_IDLE_TIMEOUT_SECONDS`       | `120`   | Bun streaming idle timeout, from 10 to 255 seconds          |
 | `EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY` | persisted on `/data` | Optional independent AI credential encryption key. If unset, Docker stores the authentication secret or a generated key in `/data/edgeever-secrets.json`. |
-| `EDGE_EVER_COMMUNITY_REGISTRY_URL` | unset | Optional HTTPS URL of the signed community plugin catalog. Leave it unset to show only the built-in official plugins. |
+| `EDGE_EVER_COMMUNITY_REGISTRY_URL` | `https://plugins.edgeever.org/community-registry.json` | HTTPS URL of the signed community plugin catalog. Set to `off` or `disabled` to show only the built-in official plugins. |
 
 For secrets, append `_FILE` to a supported variable and point it at a Docker
 secret, for example `EDGE_EVER_AUTH_PASSWORD_FILE=/run/secrets/auth_password`.

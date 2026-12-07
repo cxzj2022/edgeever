@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Component, FileText, GitFork, Home, PieChart, Plus, Search, Table2, UserRound, Workflow, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Component, FileText, GitFork, Home, PenTool, PieChart, Plus, Search, Table2, UserRound, Workflow, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import { useDeployedUpdateNotice } from "@/hooks/useDeployedUpdateNotice";
-import { BETA_BADGE_CLASSNAME } from "@/lib/workspace-ui";
 import type { NoteCreateKind, Notebook } from "@edgeever/shared";
 import type { MobileBottomNavItem, NotebookNode } from "@/lib/app-helpers";
 import {
@@ -94,7 +93,7 @@ export const MobileBottomNav = ({
               <span>{t("nav.createMemo")}</span>
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="center" side="top" sideOffset={8} className="w-52">
+          <DropdownMenuContent align="center" side="top" sideOffset={8} className="w-60">
             <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo()}>
               <FileText className="h-4 w-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{t("diagram.normalNote")}</span>
@@ -118,7 +117,10 @@ export const MobileBottomNav = ({
             <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo("poster")}>
         <FileText className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate">{t("poster.name")}</span>
-        <span className={BETA_BADGE_CLASSNAME}>Beta</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo("whiteboard")}>
+        <PenTool className="h-4 w-4 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{t("whiteboard.menuLabel")}</span>
       </DropdownMenuItem>
       <DropdownMenuItem className="gap-2 text-xs leading-5" onSelect={() => onCreateMemo("table")}>
               <Table2 className="h-4 w-4 shrink-0" />

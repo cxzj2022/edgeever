@@ -10,17 +10,29 @@ import type {
 import {
   docToMarkdown,
   docToText,
+  getBrowserTimeZone,
   getImageOnlyDocumentImages,
   markdownToDoc,
   MERGE_DIVIDER_MARKDOWN_MARKER,
   MERGE_DIVIDER_NODE_TYPE,
   mergeMemoDocs,
+  renderTemplateTitle,
   resolveMemoContentDoc,
   type MemoDetail,
 } from "@edgeever/shared";
 import { localizeDefaultMemoTemplate } from "@edgeever/shared/memo-template-seeds";
+import { buildClientSearchPlan } from "@edgeever/shared/search-segmentation";
 import type { EdgeEverRepository } from "@/lib/repository";
-import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import { api, getCachedDesktopSession, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import {
+  combineResourceSummaries,
+  EMPTY_RESOURCE_SUMMARY,
+  emitResourcesRefreshed,
+  formatResourceSummaryScope,
+  readCachedResourceSummary,
+  summarizeResources,
+  writeCachedResourceSummary,
+} from "@/lib/resource-summary-cache";
 import { createStagedResourceListItem, mapMarkdownResourceUrls, mapTiptapResourceUrls, toApiResourceUrl, toDesktopResourceUrl } from "@/lib/desktop-resources";
 import {
   applyStagedResourceUrlRewrites,
@@ -135,25 +147,24 @@ const listStagedResources = async (): Promise<ResourceListItem[]> => {
   return staged.map((item) => createStagedResourceListItem(item, now));
 };
 
-const mergeStagedResources = async <T extends { resources: ResourceListItem[]; summary: ResourceStorageSummary }>(result: T): Promise<T> => {
-  const staged = await listStagedResources();
+const mergeStagedResources = async <T extends { resources: ResourceListItem[]; summary: ResourceStorageSummary }>(
+  result: T,
+  preloadedStaged?: ResourceListItem[],
+): Promise<T> => {
+  const staged = preloadedStaged ?? await listStagedResources();
   if (staged.length === 0) return result;
-  const stagedSummary: ResourceStorageSummary = {
-    totalCount: staged.length,
-    totalBytes: staged.reduce((total, resource) => total + resource.byteSize, 0),
-    imageCount: staged.filter((resource) => resource.kind === "image").length,
-    attachmentCount: staged.filter((resource) => resource.kind === "attachment").length,
-  };
   return {
     ...result,
     resources: [...staged, ...result.resources],
-    summary: {
-      totalCount: result.summary.totalCount + stagedSummary.totalCount,
-      totalBytes: result.summary.totalBytes + stagedSummary.totalBytes,
-      imageCount: result.summary.imageCount + stagedSummary.imageCount,
-      attachmentCount: result.summary.attachmentCount + stagedSummary.attachmentCount,
-    },
+    summary: combineResourceSummaries(result.summary, summarizeResources(staged)),
   };
+};
+
+const resolveDesktopResourceScope = () => {
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const baseUrl = getConfiguredDesktopApiBaseUrl() || origin;
+  const userId = getCachedDesktopSession()?.user?.id ?? null;
+  return formatResourceSummaryScope(baseUrl, userId);
 };
 
 const request = async <M extends DesktopRpcMethod>(method: M, params: DesktopRpcParams[M]) => {
@@ -248,22 +259,45 @@ export const createDesktopRepository = (): EdgeEverRepository => ({
     window.dispatchEvent(new CustomEvent("edgeever:sync-queue-changed"));
     return result;
   }),
-  useTemplate: async (templateId, notebookId, locale) => {
+  useTemplate: async (templateId, notebookId, locale, timeZone) => {
     const templates = await createDesktopRepository().listTemplates();
     const stored = templates.templates.find((candidate) => candidate.id === templateId);
     if (!stored) throw new Error(`Template not found: ${templateId}`);
     const template = locale ? localizeDefaultMemoTemplate(stored, locale) : stored;
-    return createDesktopRepository().createMemo({ notebookId, title: template.title ?? "", contentMarkdown: template.contentMarkdown, tags: template.tags });
+    const renderedTitle = renderTemplateTitle(template.title, {
+      locale,
+      timeZone: timeZone ?? getBrowserTimeZone(),
+      templateName: template.name,
+    });
+    return createDesktopRepository().createMemo({
+      notebookId,
+      title: renderedTitle,
+      contentMarkdown: template.contentMarkdown,
+      tags: template.tags,
+    });
   },
-  uploadMemoResource: async (memoId, file) => {
-    const result = await api.uploadMemoResource(memoId, file);
+  uploadMemoResource: async (memoId, file, options) => {
+    const result = await api.uploadMemoResource(memoId, file, options);
     await request("resource.cache", { resource: result.resource });
     return { resource: { ...result.resource, url: toDesktopResourceUrl(result.resource.url) } };
   },
 
-  readResource: async (resourceId) => (
-    await api.getResourceResponse(`/api/v1/resources/${encodeURIComponent(resourceId)}/blob`, { cache: "no-store" })
-  ).blob(),
+  readResource: async (resourceId) => {
+    const desktopRead = typeof window !== "undefined" ? window.edgeeverDesktop?.readResource : undefined;
+    if (desktopRead && /^[\w-]+$/.test(resourceId)) {
+      try {
+        const cached = await desktopRead(resourceId);
+        return new Blob([Uint8Array.from(cached.bytes)], {
+          type: cached.type || "application/octet-stream",
+        });
+      } catch {
+        // Fall back to direct API fetch when the native resource cache bridge fails or is absent.
+      }
+    }
+    return (
+      await api.getResourceResponse(`/api/v1/resources/${encodeURIComponent(resourceId)}/blob`, { cache: "no-store" })
+    ).blob();
+  },
 
   updateResource: async (resourceId, file, expectedContentHash) => {
     const result = await api.updateResourceContent(resourceId, file, expectedContentHash);
@@ -273,30 +307,38 @@ export const createDesktopRepository = (): EdgeEverRepository => ({
   },
 
   listResources: async () => {
+    const scope = resolveDesktopResourceScope();
     const local = await request("resource.list", { limit: 500 });
     const staged = await listStagedResources();
-    const localResult = () => mergeStagedResources(resolveResourceUrls(local));
+    const cachedRemoteSummary = readCachedResourceSummary(scope);
+    const buildLocalResult = () => mergeStagedResources(
+      resolveResourceUrls(cachedRemoteSummary ? { ...local, summary: cachedRemoteSummary } : local),
+      staged,
+    );
     const refresh = async () => {
       if (typeof navigator !== "undefined" && !navigator.onLine) return;
       try {
         const remote = await api.listResources();
+        writeCachedResourceSummary(scope, remote.summary);
         await Promise.all(remote.resources.map((resource) => request("resource.cache", { resource })));
+        emitResourcesRefreshed(await mergeStagedResources(resolveResourceUrls(remote)));
       } catch {
         // Keep the last local resource index available for offline and startup use.
       }
     };
     if (local.resources.length > 0 || staged.length > 0) {
       void refresh();
-      return localResult();
+      return buildLocalResult();
     }
-    if (typeof navigator !== "undefined" && !navigator.onLine) return localResult();
+    if (typeof navigator !== "undefined" && !navigator.onLine) return buildLocalResult();
     try {
       const remote = await api.listResources();
+      writeCachedResourceSummary(scope, remote.summary);
       await Promise.all(remote.resources.map((resource) => request("resource.cache", { resource })));
-      return mergeStagedResources(resolveResourceUrls(remote));
+      return mergeStagedResources(resolveResourceUrls(remote), staged);
     } catch (error) {
       if (staged.length > 0) {
-        return mergeStagedResources({ resources: [], summary: { totalCount: 0, totalBytes: 0, imageCount: 0, attachmentCount: 0 } });
+        return mergeStagedResources({ resources: [], summary: EMPTY_RESOURCE_SUMMARY }, staged);
       }
       throw error;
     }
@@ -375,9 +417,11 @@ export const createDesktopRepository = (): EdgeEverRepository => ({
   },
 
   listMemos: (params) => {
+    const trimmedQuery = params.q?.trim();
     const rpcParams: DesktopMemoListParams = {
       ...params,
       notebookId: params.notebookIds?.length ? null : (params.notebookId ?? null),
+      ...(trimmedQuery ? { searchPlan: buildClientSearchPlan(trimmedQuery) } : {}),
     };
     return request("memo.list", rpcParams);
   },

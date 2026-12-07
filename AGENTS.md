@@ -8,8 +8,8 @@
 
 - **技术栈与背景**：优先参考 `README.md`。
 - **移动端平台边界**：Android 客户端位于 `apps/mobile`，使用 Expo / React Native 实现；iOS 客户端位于 `apps/ios`，使用 Swift / SwiftUI 原生实现。
-- **双语同步**：修改中文文档时必须同步更新对应的英文文档。修改根目录 README 时必须同步 `README.md`、`README.zh-CN.md`、`README.zh-TW.md`、`README.es.md`、`README.de.md`、`README.fr.md`、`README.ja.md`、`README.pl-PL.md`、`README.ru.md`。
-  - **内部巡检细则例外**：`docs/agent-issue-patrol.zh-CN.md` 和 `docs/agent-pr-review.zh-CN.md` 仅维护中文版，不创建英文副本。
+- **双语同步**：修改中文文档时必须同步更新对应的英文文档。修改根目录 README 时必须同步 `README.md`、`README.zh-CN.md` 以及 `docs/readme/` 下的 `README.zh-TW.md`、`README.es.md`、`README.de.md`、`README.fr.md`、`README.ja.md`、`README.pl-PL.md`、`README.ru.md`、`README.vi.md`。
+  - **内部巡检细则例外**：`docs/agent-issue-patrol.zh-CN.md`、`docs/agent-pr-review.zh-CN.md` 和 `docs/agent-patrol-schedule.zh-CN.md` 仅维护中文版，不创建英文副本。
 
 ## 变更风险评估
 
@@ -24,6 +24,7 @@
 ## GitHub 协作
 
 - **回复语言**：Issue、PR 及 Review（含行内意见）遵循对方指定语言，否则使用正文或讨论的主要语言；混合或不明时默认英文，不受本地对话语言影响。
+  - **非中文 Issue / PR 中文简要说明**：查看、评审或巡检打开的非中文 Issue 或 PR 时，若尚未发过中文简要说明，单独发一条简短通俗的中文评论概括其反馈的问题/诉求或实现的功能。每个 Issue / PR 仅发一次（仅核心目标实质变化时补充），其余回复、评审意见与合并确认仍按对方语言回复。
 - **PR 评审**使用目标仓库受信任版本的规则，每轮一次性反馈。评审和验证绑定 head SHA，发布评审前复核 head。head 或影响结论的 base 变化后重新核验。
 - **PR 验证**记录命令或 Actions 链接、结果和缺口。合并默认不要求真机验证，专项验证须有对应证据。
 - **PR CI 自动重跑**：官方仓库的开放 PR 中，已获准运行的 GitHub 托管 job 若因临时 Runner、依赖下载或系统工具故障失败，等工作流结束后核对 head SHA 和 Actions 记录，无需另行确认即可重跑该 job。同一 PR、head SHA、工作流和 job 只重跑一次。产品断言失败或原因不明时先诊断。
@@ -36,10 +37,11 @@
 
 ## 巡检共用约定
 
-- 每轮读取本文件和 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md) 或 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)。常规写入按调用授权执行。关闭 Issue 或 PR、发布和部署须另行授权。
+- 每轮读取本文件和 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md) 或 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)；规则文件缺失或无法读取时仅报告，不凭记忆写入。定时巡检按对应细则的默认授权边界执行（调用方声明更窄范围时从严），禁止修改主工作区、关闭 Issue/PR、发布版本、执行部署、操作生产数据或安装/启动桌面新版。巡检对话用中文简短汇报，GitHub 沟通语言按 [GitHub 协作](#github-协作) 执行。
+- **巡检标签约定**：Issue 的 `awaiting-implementation` 表示维护者已批准自动实现，`awaiting-plan-confirmation` 表示因高风险改动或方案阻塞等待维护者确认（见 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md)）；PR 的 `awaiting-merge-confirmation` 表示评审通过、等待维护者合并确认（见 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)）。
 - 状态默认存于 `git rev-parse --git-common-dir` 下的 `agent-patrol/<仓库目录>/`，可由调用方指定。状态不提交，交接沿用同一目录。
 - 扫描成功才推进时间，失败项保留待重试。写入超时先查结果，状态丢失从 GitHub 历史恢复。无实质变化时只简报当前状态。
-- 各任务加独占锁，原子写入状态。工作区写入共用状态目录中的 `workspace-write.lock`，遵守调用方的本地分支约束。遇已有改动、分叉、并发修改或推送冲突时转为只读。
+- 各任务加独占锁，原子写入状态。巡检代码写入使用独立 `git worktree`（默认 `${XDG_CACHE_HOME:-~/.cache}/agent-patrol/<仓库目录>/worktree`，不可写时回退 `${TMPDIR:-/tmp}/agent-patrol/<仓库目录>/worktree`，可由调用方指定；禁止建在主工作区或 `.git/` 内），并共用状态目录中的 `workspace-write.lock`。主工作区未提交改动或分支切换不阻塞巡检，巡检禁止改动主工作区；仅巡检专用 worktree 遇归属不明改动、持锁失败或无法无冲突解决的推送冲突时转为只读。
 
 ## GitHub Actions 与 Release 约束及流程
 
@@ -52,7 +54,7 @@
 7. **Draft 内准备资产**：用带 `release_tag` 的 `workflow_dispatch` 在 Draft 中准备和验证资产；Android 重建须完成 Google Play 交付、替换 Play 签名 APK 并通过独立签名门禁。`published` 只审计，不构建或上传；签名不符时恢复 Draft。
 8. **桌面验证职责**：桌面 Release 工作流负责测试、包结构检查、签名与公证；代理不再重复下载 Draft 或执行本地首次启动验收，除非用户明确要求。
 9. **发布后更新**：桌面端通过应用内自动更新获取新版；Linux Preview 须在 Draft 阶段通过真实 AppImage 跨版本更新门禁。正式发布后不得下载、覆盖安装或启动 `/Applications/EdgeEver.app`，仅用户明确要求时使用 `--install-desktop` 验收；功能体验由用户验证。
-10. **失败处理**：阻塞工作流或资产审计失败时保持或恢复 Draft，修复后重跑。GHCR 镜像为阻塞门禁；腾讯云 TCR 公共镜像在发布后由独立工作流异步同步和审计，不阻塞发布或触发恢复 Draft。
+10. **失败处理**：阻塞工作流或资产审计失败时保持或恢复 Draft，修复后重跑。GHCR 镜像为阻塞门禁。
 11. **Release 说明结构**：正文使用以下中英双语结构，禁止字面量 `\n`；只写用户可感知的变化、影响和必要升级/迁移提醒，技术验证细节留在 Actions 和关联 Issue。功能/修复关联 Issue 并标记 Label，发布后回链并关闭：
 
 ```md

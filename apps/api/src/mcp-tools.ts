@@ -1,4 +1,5 @@
 import { posterPatchInputSchema, posterOperationsInputSchema } from "./mcp-poster-schema";
+import { CONNECTOR_MCP_TOOL_DEFINITIONS } from "./mcp-connector-tools";
 import { ARCHITECTURE_RESOURCE_ICONS, INFOGRAPHIC_NOTE_TEMPLATES, POSTER_FORMATS, POSTER_TEMPLATES, POSTER_TEMPLATE_SELECTION_INSTRUCTION, TABLE_FIELD_TYPES } from "@edgeever/shared";
 
 const DIAGRAM_IR_NODE_TYPES = [
@@ -209,7 +210,7 @@ const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: "create_memo",
-    description: "Create a prose Markdown memo in a notebook. To include local files, upload them first with create_resource_upload_url, put the returned Markdown in contentMarkdown and pass their resourceIds. For an editable poster/海报笔记, use create_poster_memo instead; never substitute poster-style prose.",
+    description: 'Create a prose Markdown memo in a notebook. Prose bodies are returned as Markdown only by default; use format="all" for legacy body fields. To include local files, upload them first with create_resource_upload_url, put the returned Markdown in contentMarkdown and pass their resourceIds. For an editable poster/海报笔记, use create_poster_memo instead; never substitute poster-style prose.',
     inputSchema: {
       type: "object",
       required: ["notebookId"],
@@ -221,6 +222,7 @@ const MCP_TOOL_DEFINITIONS = [
         tags: { type: "array", items: { type: "string" } },
         createdAt: { type: "string", format: "date-time" },
         updatedAt: { type: "string", format: "date-time" },
+        format: { type: "string", enum: ["all"], description: "Return Markdown, plain text, and editor JSON for prose." },
         resourceIds: {
           type: "array",
           maxItems: 20,
@@ -557,7 +559,7 @@ const MCP_TOOL_DEFINITIONS = [
   },
   {
     name: "update_memo",
-    description: "Update memo title, Markdown, tags, notebook, or pinned state, and bind pending uploads with resourceIds. To generate an editable poster/海报笔记, call create_poster_memo; to edit one, use get_poster then update_poster. Never manually encode poster source or replace a poster request with ordinary prose.",
+    description: 'Update memo title, Markdown, tags, notebook, or pinned state, and bind pending uploads with resourceIds. Prose bodies are returned as Markdown only by default; use format="all" for legacy body fields. To generate an editable poster/海报笔记, call create_poster_memo; to edit one, use get_poster then update_poster. Never manually encode poster source or replace a poster request with ordinary prose.',
     inputSchema: {
       type: "object",
       required: ["memoId"],
@@ -572,6 +574,7 @@ const MCP_TOOL_DEFINITIONS = [
         expectedRevision: { type: "integer", minimum: 0 },
         createdAt: { type: "string", format: "date-time" },
         updatedAt: { type: "string", format: "date-time" },
+        format: { type: "string", enum: ["all"], description: "Return Markdown, plain text, and editor JSON for prose." },
         resourceIds: {
           type: "array",
           maxItems: 20,
@@ -1078,6 +1081,7 @@ const MCP_TOOL_DEFINITIONS = [
       },
     },
   },
+  ...CONNECTOR_MCP_TOOL_DEFINITIONS,
 ];
 
 const READ_ONLY_MCP_TOOLS = new Set([
@@ -1105,6 +1109,10 @@ const READ_ONLY_MCP_TOOLS = new Set([
   "get_note_template",
   "list_ai_instructions",
   "get_ai_instruction",
+  "list_connector_providers",
+  "list_connectors",
+  "browse_connector",
+  "list_memo_connector_links",
 ]);
 const NON_DESTRUCTIVE_MCP_TOOLS = new Set([
   "create_memo",
@@ -1128,6 +1136,13 @@ const NON_DESTRUCTIVE_MCP_TOOLS = new Set([
   "create_ai_instruction",
   "update_ai_instruction",
   "restore_default_ai_instructions",
+  "create_connector",
+  "update_connector",
+  "test_connector",
+  "create_connector_binding",
+  "update_connector_binding",
+  "run_connector_binding",
+  "push_memo_to_connector",
 ]);
 const IDEMPOTENT_MCP_TOOLS = new Set([
   "delete_notebook",
@@ -1141,6 +1156,10 @@ const IDEMPOTENT_MCP_TOOLS = new Set([
   "update_note_template",
   "update_ai_instruction",
   "restore_default_ai_instructions",
+  "update_connector",
+  "test_connector",
+  "update_connector_binding",
+  "run_connector_binding",
 ]);
 
 export const MCP_TOOLS = MCP_TOOL_DEFINITIONS.map((tool) => {

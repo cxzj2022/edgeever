@@ -166,7 +166,7 @@ describe("memo list service", () => {
     }
   });
 
-  test("combines FTS and escaped LIKE search for normal text", async () => {
+  test("combines FTS and bounded unsegmented LIKE fallback for normal text", async () => {
     const database = createDatabase();
     await listMemos(database, {
       workspaceId: "ws_1",
@@ -175,6 +175,7 @@ describe("memo list service", () => {
 
     expect(toFtsQuery("hello 100%")).toBe('"hello" "100"');
     expect(database.calls[0].sql).toContain("memos_fts MATCH ?");
+    expect(database.calls[0].sql).toContain("WHERE s.segmented_version = 0");
     expect(database.calls[0].parameters.slice(0, 4)).toEqual([
       '"hello" "100"',
       "%hello 100\\%%",
@@ -193,5 +194,48 @@ describe("memo list service", () => {
     expect(database.calls[0].sql).not.toContain("memos_fts MATCH");
     expect(database.calls[0].sql).toContain("m.title LIKE ?");
     expect(database.calls[0].parameters).toContain("%---%");
+  });
+
+  test("supports oldest-first updated and created sorts with ascending cursor bounds", async () => {
+    const database = createDatabase();
+    await listMemos(database, {
+      workspaceId: "ws_1",
+      sort: "updated-asc",
+    });
+    expect(database.calls[0].sql).toContain("ORDER BY m.is_pinned DESC, m.updated_at ASC, m.id ASC");
+
+    const updatedCursor = Buffer.from(
+      JSON.stringify({ sort: "updated-asc", id: "m_1", pinned: 0, updatedAt: "2026-01-01T00:00:00.000Z" }),
+    ).toString("base64url");
+    await listMemos(database, {
+      workspaceId: "ws_1",
+      sort: "updated-asc",
+      cursor: updatedCursor,
+    });
+    expect(database.calls[2].sql).toContain("m.updated_at > ? OR (m.updated_at = ? AND m.id > ?)");
+
+    await listMemos(database, {
+      workspaceId: "ws_1",
+      sort: "created-asc",
+    });
+    expect(database.calls[4].sql).toContain("ORDER BY m.is_pinned DESC, m.created_at ASC, m.id ASC");
+
+    const createdCursor = Buffer.from(
+      JSON.stringify({ sort: "created-asc", id: "m_1", pinned: 0, createdAt: "2026-01-01T00:00:00.000Z" }),
+    ).toString("base64url");
+    await listMemos(database, {
+      workspaceId: "ws_1",
+      sort: "created-asc",
+      cursor: createdCursor,
+    });
+    expect(database.calls[6].sql).toContain("m.created_at > ? OR (m.created_at = ? AND m.id > ?)");
+  });
+
+  test("maps connector_providers_json to connectorProviders only when linked", () => {
+    expect(mapMemoSummary(memoRow("m_plain")).connectorProviders).toBeUndefined();
+    expect(mapMemoSummary(memoRow("m_empty", { connector_providers_json: "[]" })).connectorProviders).toBeUndefined();
+    expect(mapMemoSummary(memoRow("m_linked", {
+      connector_providers_json: JSON.stringify(["feishu-docs", "notion"]),
+    })).connectorProviders).toEqual(["feishu-docs", "notion"]);
   });
 });

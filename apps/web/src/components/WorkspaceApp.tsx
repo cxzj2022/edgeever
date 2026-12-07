@@ -31,6 +31,7 @@ import { useShowDescendantNotesPreference } from "@/lib/descendant-notes-prefere
 import { MarkdownExportMemoryLimitError } from "@/lib/markdown-export-error";
 import type { MarkdownExportProgress } from "@/lib/markdown-export";
 import { createPluginScheduleAdapter } from "@/lib/plugins/plugin-schedule-adapter";
+import { useDesktopConnectorScheduler } from "@/hooks/useDesktopConnectorScheduler";
 import { createPluginCatalogAdapter } from "@/lib/plugins/plugin-catalog-sync";
 import {
   acknowledgePluginTrustWarning,
@@ -48,7 +49,7 @@ import {
 } from "@/lib/mobile-editor";
 import { cn } from "@/lib/utils";
 import { isBrowserOffline, isBrowserOnline } from "@/lib/network-status";
-import { createDefaultDiagramDocument, createDefaultInfographicDocument, hasPosterDocumentMarker, posterFallbackMarkdown, serializePosterDocument, createDefaultTableDocument, diagramFallbackMarkdown, getNotebookDescendantIds, getNotebookScopeIds, hasTableDocumentMarker, infographicFallbackMarkdown, markdownToDoc, parseDiagramDocument, parseInfographicDocument, parseTableDocument, serializeDiagramDocument, serializeInfographicDocument, serializeTableDocument, tableFallbackMarkdown, type NoteCreateKind, type Notebook, type AuthUser, type MemoSummary, type MemoDetail, type MemoTemplate as SavedMemoTemplate, getMemoDisplayTitle } from "@edgeever/shared";
+import { createDefaultDiagramDocument, createDefaultInfographicDocument, createWhiteboardDocument, getBrowserTimeZone, hasPosterDocumentMarker, hasWhiteboardDocumentMarker, posterFallbackMarkdown, serializePosterDocument, serializeWhiteboardDocument, whiteboardFallbackMarkdown, createDefaultTableDocument, diagramFallbackMarkdown, getNotebookDescendantIds, getNotebookScopeIds, hasTableDocumentMarker, infographicFallbackMarkdown, markdownToDoc, parseDiagramDocument, parseInfographicDocument, parseTableDocument, serializeDiagramDocument, serializeInfographicDocument, serializeTableDocument, tableFallbackMarkdown, type NoteCreateKind, type Notebook, type AuthUser, type MemoSummary, type MemoDetail, type MemoTemplate as SavedMemoTemplate, getMemoDisplayTitle } from "@edgeever/shared";
 import { toggleMobileMemoSelection } from "@edgeever/shared/mobile-ui";
 import type {
   Pane,
@@ -123,6 +124,9 @@ import { paneEnterMotion } from "@/lib/motion";
 import { WorkspaceMotionProvider } from "./WorkspaceMotionProvider";
 import { useWorkspaceRoute } from "@/hooks/useWorkspaceRoute";
 import { useNoteProse } from "@/hooks/useNoteProse";
+import { clearDemoNoteProse } from "@/lib/note-prose-local";
+import { DEFAULT_NOTE_PROSE_STYLE_PREFERENCES, writeNoteProseStylePreference } from "@/lib/note-prose-style-preference";
+import { applyEditorBodyFontPreference, writeEditorBodyFontPreference } from "@/lib/editor-body-font";
 import { useWorkspacePreferences } from "@/hooks/useWorkspacePreferences";
 import { useWorkspaceSelection } from "@/hooks/useWorkspaceSelection";
 import { useMemoLinkNavigation } from "@/hooks/useMemoLinkNavigation";
@@ -130,6 +134,7 @@ import { useMemoSelectionReconciliation } from "@/hooks/useMemoSelectionReconcil
 import { useNotebookSelectionReconciliation } from "@/hooks/useNotebookSelectionReconciliation";
 import { useWorkspaceQueuedSync } from "@/hooks/useWorkspaceQueuedSync";
 import { useWorkspaceMemoRemoval } from "@/hooks/useWorkspaceMemoRemoval";
+import { usePluginMarketplaceCache } from "@/hooks/usePluginMarketplaceCache";
 import { EdgeEverPluginHost, type RegisteredPluginPanel } from "@/lib/plugins/plugin-host";
 import { loadResolvedPluginMarketplace } from "@/lib/plugins/plugin-marketplace";
 import { updateOfficialMarketplacePlugins } from "@/lib/plugins/plugin-updates";
@@ -159,6 +164,7 @@ const EditorPane = lazy(() => import("./EditorPane").then((module) => ({ default
 const DiagramEditorPane = lazy(() => import("./DiagramEditorPane"));
 const TableEditorPane = lazy(() => import("./TableEditorPane"));
 const PosterEditorPane = lazy(() => import("./PosterEditorPane"));
+const WhiteboardEditorPane = lazy(() => import("./WhiteboardEditorPane"));
 const InfographicEditorPane = lazy(() => import("./InfographicEditorPane"));
 const AssetsPane = lazy(() => import("./AssetsPane").then((module) => ({ default: module.AssetsPane })));
 const SettingsPane = lazy(() => import("./SettingsPane").then((module) => ({ default: module.SettingsPane })));
@@ -378,6 +384,7 @@ export const WorkspaceApp = ({
       window.removeEventListener("focus", handleFocus);
     };
   }, [pluginHost, pluginHostReady]);
+  usePluginMarketplaceCache({ enabled: pluginHostReady, host: pluginHost });
   const scheduledTasksQuery = useQuery({
     queryKey: ["scheduled-tasks", scheduledTaskDeviceId],
     queryFn: () => api.listScheduledTasks(scheduledTaskDeviceId ?? undefined),
@@ -454,6 +461,10 @@ export const WorkspaceApp = ({
       }
     });
   }, [pluginHost, pluginHostReady, queryClient, scheduledTaskDeviceId]);
+  useDesktopConnectorScheduler({
+    enabled: Boolean(scheduledTaskDeviceId && !demoMode),
+    deviceId: scheduledTaskDeviceId,
+  });
   const [requestedPluginPanel, setRequestedPluginPanel] = useState<{
     panel: RegisteredPluginPanel;
     options?: PluginPanelOpenOptions;
@@ -501,6 +512,11 @@ export const WorkspaceApp = ({
       } catch {
         // Local storage can be unavailable in private or restricted browser contexts.
       }
+      clearDemoNoteProse();
+      writeNoteProseStylePreference(DEFAULT_NOTE_PROSE_STYLE_PREFERENCES);
+      const defaultBodyFont = { choice: "system" as const, customFamily: "" };
+      writeEditorBodyFontPreference(defaultBodyFont);
+      applyEditorBodyFontPreference(defaultBodyFont);
       setDemoResetConfirmationOpen(false);
       queryClient.removeQueries({ queryKey: ["memo"] });
       await Promise.all([
@@ -543,7 +559,7 @@ export const WorkspaceApp = ({
     setShortcutSettings,
     shortcutSettings,
   } = useWorkspacePreferences();
-  const { noteProse, updateNoteProse } = useNoteProse();
+  const { noteProse, updateNoteProse } = useNoteProse({ demoMode });
   const [rightView, setRightView] = useState<"editor" | "settings" | "plugins" | "assets" | "tags" | "templates" | "ai-prompts" | "execution-center" | "evernote-migration">(() =>
     isInitialSettingsRoute
       ? "settings"
@@ -579,6 +595,7 @@ export const WorkspaceApp = ({
   const [noteTitleFocusToken, setNoteTitleFocusToken] = useState(0);
   const [noteBodyFocusToken, setNoteBodyFocusToken] = useState(0);
   const [search, setSearch] = useState("");
+  const [selectedSharedNotebookId, setSelectedSharedNotebookId] = useState<string | null>(null);
   const [memoFilterMode, setMemoFilterMode] = useState<MemoFilterMode>("all");
   const [memoSortMode, setMemoSortMode] = useState<MemoSortMode>(readMemoSortPreference);
   const [mobileEditorReturnPreview, setMobileEditorReturnPreview] = useState<MobileEditorReturnPreview | null>(() =>
@@ -769,7 +786,7 @@ export const WorkspaceApp = ({
   const visibleActivePane: Pane = mobileEditorReturnMemoId ? "memos" : activePane;
   const defaultMemoNotebookId = findInboxNotebookId(notebooks);
   const createMemoNotebookId = getCreateMemoNotebookId(selectedNotebookId, notebooks, defaultMemoNotebookId);
-  const canCreateMemo = Boolean(createMemoNotebookId && memoView !== "trash");
+  const canCreateMemo = Boolean(createMemoNotebookId && memoView === "notebook");
   const memoSelectionModeActive = memoSelectionMode || selectedMemoIds.size > 0;
   const mobileSearchActive = mobileBottomNavActive === "search";
   const workspaceBackTargetActive = Boolean(
@@ -1131,11 +1148,44 @@ export const WorkspaceApp = ({
     () => (selectedNotebookId && !selectedTag ? getNotebookScopeIds(notebooks, selectedNotebookId, showDescendantNotes) : []),
     [notebooks, selectedNotebookId, selectedTag, showDescendantNotes]
   );
+  const sharedWithMeAvailable = authRequired && Boolean(user);
+  const sharedNotebooksQuery = useQuery({
+    queryKey: ["shared-with-me-notebooks", user?.id],
+    queryFn: () => api.listSharedWithMeNotebooks(),
+    enabled: sharedWithMeAvailable && memoView === "shared" && isOnline,
+    retry: false,
+  });
+  const sharedNotebooks = sharedNotebooksQuery.data?.notebooks ?? [];
+
   const memosQuery = useInfiniteQuery({
-    // Repository reads can resolve from IndexedDB without a network request.
-    networkMode: "offlineFirst",
-    queryKey: ["memos", memoView, selectedNotebookId, search, memoFilterMode, memoSortMode, selectedNotebookScopeIds, selectedTag],
-    queryFn: ({ pageParam }) => repository.listMemos({
+    // Repository reads can resolve from IndexedDB without a network request;
+    // shared-with-me stays strictly online and never touches the local sync mirror.
+    networkMode: memoView === "shared" ? "online" : "offlineFirst",
+    queryKey: [
+      "memos",
+      memoView,
+      memoView === "shared" ? selectedSharedNotebookId : selectedNotebookId,
+      search,
+      memoFilterMode,
+      memoSortMode,
+      selectedNotebookScopeIds,
+      selectedTag,
+    ],
+    enabled: memoView !== "shared" || (sharedWithMeAvailable && isOnline),
+    queryFn: async ({ pageParam }) => {
+      if (memoView === "shared") {
+        const result = await api.listSharedWithMeMemos({
+          notebookId: selectedSharedNotebookId,
+          q: search,
+          cursor: pageParam,
+        });
+        return {
+          memos: result.memos,
+          totalCount: result.memos.length,
+          nextCursor: result.nextCursor,
+        };
+      }
+      return repository.listMemos({
         includeTotal: !pageParam,
         cursor: pageParam,
         notebookId: memoView === "notebook" && !selectedTag ? selectedNotebookId : null,
@@ -1146,7 +1196,8 @@ export const WorkspaceApp = ({
         filter: memoFilterMode,
         sort: memoSortMode,
         offset: pageParam ? Number(pageParam) : 0,
-      }),
+      });
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
@@ -1175,8 +1226,8 @@ export const WorkspaceApp = ({
     }
 
     const loadedMemos = Array.from(memoMap.values());
-    return window.edgeeverDesktop?.isAvailable && (memoSortMode === "title-asc" || memoSortMode === "title-desc")
-      ? sortDesktopTitleMemoSummaries(loadedMemos, memoSortMode, memoView !== "trash")
+    return memoView === "notebook" && window.edgeeverDesktop?.isAvailable && (memoSortMode === "title-asc" || memoSortMode === "title-desc")
+      ? sortDesktopTitleMemoSummaries(loadedMemos, memoSortMode, true)
       : loadedMemos;
   }, [memosQuery.data?.pages, mobileEditorReturnPreview, memoSortMode, memoView]);
   const totalMemoCount = memosQuery.data?.pages[0]?.totalCount ?? memos.length;
@@ -1220,18 +1271,25 @@ export const WorkspaceApp = ({
   }, [rendererRecoveryMode, selectedMemoId]);
 
   const memoQuery = useQuery({
-    networkMode: "offlineFirst",
+    networkMode: memoView === "shared" ? "online" : "offlineFirst",
     queryKey: detailMemoId ? memoDetailQueryKey(detailMemoId, memoView) : ["memo", detailMemoId, memoView],
-    queryFn: () => repository.getMemo(detailMemoId as string, memoView === "trash"),
-    enabled: Boolean(detailMemoId),
+    queryFn: () =>
+      memoView === "shared"
+        ? api.getSharedWithMeMemo(detailMemoId as string)
+        : repository.getMemo(detailMemoId as string, memoView === "trash"),
+    enabled: Boolean(detailMemoId) && (memoView !== "shared" || (sharedWithMeAvailable && isOnline)),
   });
   const prefetchMemoDetail = useCallback((memoId: string) => {
+    if (memoView === "shared" && (!sharedWithMeAvailable || !isOnline)) return;
     void queryClient.prefetchQuery({
-      networkMode: "offlineFirst",
+      networkMode: memoView === "shared" ? "online" : "offlineFirst",
       queryKey: memoDetailQueryKey(memoId, memoView),
-      queryFn: () => repository.getMemo(memoId, memoView === "trash"),
+      queryFn: () =>
+        memoView === "shared"
+          ? api.getSharedWithMeMemo(memoId)
+          : repository.getMemo(memoId, memoView === "trash"),
     });
-  }, [memoView, queryClient, repository]);
+  }, [isOnline, memoView, queryClient, repository, sharedWithMeAvailable]);
   useEffect(() => {
     evictIdleMemoDetails(queryClient, detailMemoId);
   }, [detailMemoId, queryClient]);
@@ -1292,6 +1350,7 @@ export const WorkspaceApp = ({
   });
 
   const deleteNotebookMutation = useMutation({
+    networkMode: "always",
     mutationFn: async (notebookId: string) => {
       const notebookIds = new Set(getNotebookDescendantIds(notebooks, notebookId));
       const openMemo = memoQuery.data?.memo;
@@ -1421,9 +1480,10 @@ export const WorkspaceApp = ({
         mobileViewport: !isDesktopViewport(),
         desktopRuntime: Boolean(window.edgeeverDesktop?.isAvailable),
       });
+      const timeZone = getBrowserTimeZone();
       const data = requiresRemoteMemo
-        ? await api.useTemplate(input.templateId, input.notebookId, input.locale)
-        : await repository.useTemplate(input.templateId, input.notebookId, input.locale);
+        ? await api.useTemplate(input.templateId, input.notebookId, input.locale, timeZone)
+        : await repository.useTemplate(input.templateId, input.notebookId, input.locale, timeZone);
       if (requiresRemoteMemo) notifyRepositoryMutation(localDataScope, { type: "note.created", note: data.memo });
       await putLocalMemo(localDataScope, data.memo);
       return data;
@@ -1694,6 +1754,7 @@ export const WorkspaceApp = ({
     return false;
   };
   const selectedPosterNote = hasPosterDocumentMarker(selectedMemo?.contentMarkdown);
+  const selectedWhiteboardNote = hasWhiteboardDocumentMarker(selectedMemo?.contentMarkdown);
   const selectedInfographicNote = Boolean(parseInfographicDocument(selectedMemo?.contentMarkdown));
   const desktopNotebookSidebarCollapsed = Boolean(isDesktop && notebookSidebarCollapsed);
   const desktopFocusModeActive = Boolean(
@@ -1881,6 +1942,17 @@ export const WorkspaceApp = ({
       });
       return;
     }
+    if (kind === "whiteboard") {
+      const whiteboard = createWhiteboardDocument();
+      createMemoMutation.mutate({
+        notebookId: targetNotebookId,
+        title: t("whiteboard.name"),
+        contentJson: markdownToDoc(whiteboardFallbackMarkdown(whiteboard)),
+        contentMarkdown: serializeWhiteboardDocument(whiteboard),
+        tags: [],
+      });
+      return;
+    }
     if (kind === "infographic") {
       const infographic = createDefaultInfographicDocument();
       createMemoMutation.mutate({
@@ -2063,7 +2135,7 @@ export const WorkspaceApp = ({
   };
 
   const handleMoveMemoFromList = (memoId: string, targetNotebookId: string) => {
-    if (memoView === "trash") {
+    if (memoView !== "notebook") {
       return;
     }
 
@@ -2079,7 +2151,7 @@ export const WorkspaceApp = ({
   };
 
   const handleToggleMemoPinned = (memo: MemoSummary) => {
-    if (memoView === "trash") {
+    if (memoView !== "notebook") {
       return;
     }
 
@@ -2106,7 +2178,7 @@ export const WorkspaceApp = ({
   };
 
   const handleDuplicateMemo = (memo: { id: string; title: string | null }) => {
-    if (duplicateMemoMutation.isPending || memoView === "trash") return;
+    if (duplicateMemoMutation.isPending || memoView !== "notebook") return;
     duplicateMemoMutation.mutate({
       memoId: memo.id,
       title: t("editor.duplicateTitle", { title: getMemoDisplayTitle(memo.title, t("common.untitledMemo")) }).slice(0, 160),
@@ -2114,7 +2186,7 @@ export const WorkspaceApp = ({
   };
 
   const handleMerge = () => {
-    if (mergeMutation.isPending || selectedMemoIds.size < 2 || memoView === "trash") {
+    if (mergeMutation.isPending || selectedMemoIds.size < 2 || memoView !== "notebook") {
       return;
     }
 
@@ -2288,6 +2360,7 @@ export const WorkspaceApp = ({
   ) : null;
 
   const handleDeleteMemoFromList = (memoId: string) => {
+    if (memoView === "shared") return;
     if (memoView !== "trash") {
       deleteMemoMutation.mutate({ memoId, permanent: false });
       return;
@@ -2330,6 +2403,7 @@ export const WorkspaceApp = ({
     clearPendingMemoSelection();
     navigateWorkspaceHome();
     setMemoView("notebook");
+    setSelectedSharedNotebookId(null);
     setSelectedTag(null);
     setSelectedNotebookId(notebookId);
     setRightView("editor");
@@ -2347,6 +2421,7 @@ export const WorkspaceApp = ({
     clearPendingMemoSelection();
     navigateWorkspaceHome();
     setMemoView("notebook");
+    setSelectedSharedNotebookId(null);
     setSelectedTag(null);
     setSelectedNotebookId(null);
     setRightView("editor");
@@ -2354,6 +2429,22 @@ export const WorkspaceApp = ({
     clearMemoSelection();
     clearPendingCreatedMemo();
     setCreatedMemoEditId(null);
+    setMobileNotebookPickerOpen(false);
+    setActivePane("memos");
+  };
+
+  const handleOpenSharedWithMe = () => {
+    clearPendingMemoSelection();
+    navigateWorkspaceHome();
+    setMemoView("shared");
+    setSelectedSharedNotebookId(null);
+    setSelectedTag(null);
+    setRightView("editor");
+    setMobileBottomNavActive("home");
+    clearMemoSelection();
+    clearPendingCreatedMemo();
+    setCreatedMemoEditId(null);
+    setSelectedMemoId(null);
     setMobileNotebookPickerOpen(false);
     setActivePane("memos");
   };
@@ -3277,6 +3368,8 @@ export const WorkspaceApp = ({
                   onMoveNotebook={handleMoveNotebook}
                   onMoveMemos={handleMoveDraggedMemos}
                   onBackToList={handleSelectAllMemos}
+                  showSharedWithMe={sharedWithMeAvailable}
+                  onOpenSharedWithMe={handleOpenSharedWithMe}
                   onLogout={onLogout}
                   isLoggingOut={isLoggingOut}
                   imageCompressionEnabled={imageCompressionEnabled}
@@ -3352,6 +3445,13 @@ export const WorkspaceApp = ({
               selectedTag={selectedTag}
               notebooks={notebooks}
               view={memoView}
+              sharedNotebooks={sharedNotebooks}
+              selectedSharedNotebookId={selectedSharedNotebookId}
+              onSelectSharedNotebook={(id) => {
+                setSelectedSharedNotebookId(id);
+                setSelectedMemoId(null);
+              }}
+              isOnline={isOnline}
               memos={memos}
               totalMemoCount={totalMemoCount}
               hasMoreMemos={Boolean(memosQuery.hasNextPage)}
@@ -3389,7 +3489,6 @@ export const WorkspaceApp = ({
               onReplaceSelection={replaceMemoSelection}
               onOpenAssets={handleOpenAssets}
               onOpenTags={handleOpenTags}
-              onOpenSettings={handleOpenSettings}
               onSyncMemos={() => void syncMemosManually()}
               isSyncingMemos={isManualMemoSyncing || isSyncingQueuedChanges || isPullRefreshing || memosQuery.isRefetching}
               canSyncMemos={isOnline}
@@ -3467,7 +3566,7 @@ export const WorkspaceApp = ({
                 const openTextNote = selectedMemo?.id === memoId
                   && !selectedDiagram
                   && !selectedTableNote
-                  && !selectedInfographicNote && !selectedPosterNote;
+                  && !selectedInfographicNote && !selectedPosterNote && !selectedWhiteboardNote;
                 if (openTextNote) {
                   memoDocumentActionIdRef.current += 1;
                   setMemoDocumentActionRequest({
@@ -3528,6 +3627,11 @@ export const WorkspaceApp = ({
                     onOpenTemplates={handleOpenTemplates}
                     onOpenAiPrompts={handleOpenAiPrompts}
                     onOpenMemo={handleOpenPluginNote}
+                    onOpenNotebook={(notebookId) => {
+                      setSearch("");
+                      setMemoFilterMode("all");
+                      handleSelectNotebook(notebookId);
+                    }}
                     imageCompressionEnabled={imageCompressionEnabled}
                     onImageCompressionChange={setImageCompressionEnabled}
                     shortcutSettings={shortcutSettings}
@@ -3599,7 +3703,7 @@ export const WorkspaceApp = ({
                           memo={selectedMemo}
                           notebooks={notebooks}
                           repository={repository}
-                          readOnly={memoView === "trash" || selectedMemo.isDeleted}
+                          readOnly={memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted}
                           desktopFocusMode={desktopFocusModeActive}
                           onBackToList={() => {
                             clearPendingCreatedMemo();
@@ -3645,7 +3749,7 @@ export const WorkspaceApp = ({
                           memo={selectedMemo}
                           notebooks={notebooks}
                           repository={repository}
-                          readOnly={memoView === "trash" || selectedMemo.isDeleted}
+                          readOnly={memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted}
                           desktopFocusMode={desktopFocusModeActive}
                           onBackToList={() => {
                             clearPendingCreatedMemo();
@@ -3676,12 +3780,38 @@ export const WorkspaceApp = ({
                             ]);
                           }}
                         />
+                      ) : selectedMemo && selectedWhiteboardNote ? (
+                        <WhiteboardEditorPane
+                          key={selectedMemo.id}
+                          memo={selectedMemo}
+                          notebooks={notebooks}
+                          repository={repository}
+                          readOnly={memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted}
+                          desktopFocusMode={desktopFocusModeActive}
+                          onRegisterPendingSave={registerPendingEditorSave}
+                          onBackToList={() => {
+                            clearPendingCreatedMemo();
+                            setSelectedMemoId(null);
+                            setActivePane("memos");
+                          }}
+                          onOpenExecutionCenter={handleOpenExecutionCenter}
+                          onToggleDesktopFocusMode={toggleDesktopFocusMode}
+                          onSaved={async (memo) => {
+                            await putLocalMemo(localDataScope, memo);
+                            cacheMemoDetail(queryClient, memo, memoView);
+                            updateMemoSummaryInLists(queryClient, memoToSummary(memo));
+                            await Promise.all([
+                              queryClient.invalidateQueries({ queryKey: ["memos"], refetchType: "inactive" }),
+                              queryClient.invalidateQueries({ queryKey: ["notebooks"], refetchType: "inactive" }),
+                            ]);
+                          }}
+                        />
                       ) : selectedMemo && selectedInfographicNote ? (
                         <InfographicEditorPane
                           memo={selectedMemo}
                           notebooks={notebooks}
                           repository={repository}
-                          readOnly={memoView === "trash" || selectedMemo.isDeleted}
+                          readOnly={memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted}
                           desktopFocusMode={desktopFocusModeActive}
                           onBackToList={() => {
                             clearPendingCreatedMemo();
@@ -3717,7 +3847,7 @@ export const WorkspaceApp = ({
                           memo={selectedMemo}
                           notebooks={notebooks}
                           repository={repository}
-                          readOnly={memoView === "trash" || selectedMemo.isDeleted}
+                          readOnly={memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted}
                           aiAssistantOpenToken={noteAiAssistantOpenToken}
                           shortcutSettings={shortcutSettings}
                           companionAvailable={authRequired && Boolean(user) && !demoMode}
@@ -3774,6 +3904,18 @@ export const WorkspaceApp = ({
                     noteProse={noteProse}
                     mobileDefaultEditMemoId={createdMemoEditId}
                     isTrashView={memoView === "trash"}
+                    readOnly={memoView === "shared"}
+                    sharedOwnerLabel={
+                      memoView === "shared" && selectedMemo && "owner" in selectedMemo
+                        ? ((selectedMemo as { owner: { username: string; displayName: string | null } }).owner.displayName ||
+                          (selectedMemo as { owner: { username: string; displayName: string | null } }).owner.username)
+                        : null
+                    }
+                    sharedNotebookName={
+                      memoView === "shared" && selectedMemo && "notebookName" in selectedMemo
+                        ? (selectedMemo as { notebookName?: string | null }).notebookName ?? null
+                        : null
+                    }
                     notebooks={notebooks}
                     isLoading={memoQuery.isLoading}
                     contentSearchQuery={search}
@@ -3839,7 +3981,7 @@ export const WorkspaceApp = ({
                     onMobileDefaultEditConsumed={handleMobileDefaultEditConsumed}
                     onSaveAsTemplate={handleSaveAsTemplate}
                     onDuplicateMemo={handleDuplicateMemo}
-                    onOpenInNewWindow={noteWindowsAvailable && memoView !== "trash" ? handleOpenMemoInNewWindow : undefined}
+                    onOpenInNewWindow={noteWindowsAvailable && memoView === "notebook" ? handleOpenMemoInNewWindow : undefined}
                     onRegisterPendingSave={registerPendingEditorSave}
                     />
                       )}
@@ -4014,7 +4156,7 @@ export const WorkspaceApp = ({
       {(visibleActivePane !== "editor" || showMobileSettingsNav) && !memoSelectionModeActive && (
         <MobileBottomNav
           activeItem={mobileBottomNavActive}
-          canCreateMemo={canCreateMemo && memoView !== "trash"}
+          canCreateMemo={canCreateMemo && memoView === "notebook"}
           isCreating={createMemoMutation.isPending}
           onCreateMemo={handleCreateMemo}
           onHome={handleMobileHome}
@@ -4023,7 +4165,7 @@ export const WorkspaceApp = ({
       )}
       {mobileNotebookPickerOpen && (
         <MobileNotebookPicker
-          currentLabel={memoView === "trash" ? t("notebookPane.trash") : selectedTag ? `#${selectedTag}` : undefined}
+          currentLabel={memoView === "trash" ? t("notebookPane.trash") : memoView === "shared" ? t("notebookPane.sharedWithMe") : selectedTag ? `#${selectedTag}` : undefined}
           notebooks={notebooks}
           selectedNotebookId={selectedNotebookId}
           onClose={() => setMobileNotebookPickerOpen(false)}

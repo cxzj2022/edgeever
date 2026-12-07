@@ -1,6 +1,11 @@
 import type { Hono } from "hono";
+import { resolveGithubSubmissionMetadata } from "@edgeever/shared/community-plugin-submission-metadata";
 import type { AppEnv } from "./api-context";
-import { fetchCommunityRegistryRelease } from "./community-registry-proxy";
+import {
+  fetchCommunityPluginStats,
+  fetchCommunityRegistryRelease,
+  resolveCommunityRegistryUrl,
+} from "./community-registry-proxy";
 import { apiError, badRequest, notFound } from "./http-errors";
 
 const GITHUB_API_VERSION = "2022-11-28";
@@ -248,6 +253,30 @@ export const readGithubReleaseByTag = async ({
   };
 };
 
+export const readGithubSubmissionMetadata = async ({
+  owner,
+  repository,
+  releaseTag,
+  request = fetch,
+}: {
+  owner: string;
+  repository: string;
+  releaseTag: string;
+  request?: typeof fetch;
+}) => {
+  if (!hasValidRepositoryCoordinates(owner, repository) || !RELEASE_TAG_PATTERN.test(releaseTag)) {
+    throw new Error("Invalid GitHub release coordinates.");
+  }
+  return resolveGithubSubmissionMetadata({
+    owner,
+    repository,
+    releaseTag,
+    request,
+    extraHeaders: { "User-Agent": "EdgeEver" },
+    allowGitSmartHttpFallback: true,
+  });
+};
+
 const githubUpstreamError = (context: Parameters<typeof apiError>[0], error: unknown) => {
   if (error instanceof GithubUpstreamError && error.status === 404) return notFound(context, error.message);
   return apiError(
@@ -374,12 +403,22 @@ const respondWithGithubManifestText = (
 
 export const registerPluginDistributionRoutes = (app: Hono<AppEnv>) => {
   app.get("/api/v1/plugins/community-registry", async (context) => {
-    const configured = context.env.EDGE_EVER_COMMUNITY_REGISTRY_URL;
-    if (!configured?.trim()) return notFound(context, "Community registry is not configured.");
+    let registryUrl: URL | null;
+    try {
+      registryUrl = resolveCommunityRegistryUrl(context.env.EDGE_EVER_COMMUNITY_REGISTRY_URL);
+    } catch (error) {
+      return apiError(
+        context,
+        "community_registry_unavailable",
+        error instanceof Error ? error.message : "Community registry URL is invalid.",
+        502,
+      );
+    }
+    if (!registryUrl) return notFound(context, "Community registry is disabled.");
     try {
       const transport = context.env.publicNetworkFetch;
       const release = await fetchCommunityRegistryRelease({
-        registryUrl: configured,
+        registryUrl: registryUrl.href,
         request: (input, init) => {
           if (!transport) return fetch(input, init);
           const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -396,6 +435,44 @@ export const registerPluginDistributionRoutes = (app: Hono<AppEnv>) => {
         context,
         "community_registry_unavailable",
         error instanceof Error ? error.message : "Community registry is unavailable.",
+        502,
+      );
+    }
+  });
+
+  app.get("/api/v1/plugins/community-stats", async (context) => {
+    let registryUrl: URL | null;
+    try {
+      registryUrl = resolveCommunityRegistryUrl(context.env.EDGE_EVER_COMMUNITY_REGISTRY_URL);
+    } catch (error) {
+      return apiError(
+        context,
+        "community_stats_unavailable",
+        error instanceof Error ? error.message : "Community registry URL is invalid.",
+        502,
+      );
+    }
+    if (!registryUrl) return notFound(context, "Community plugin stats are disabled.");
+    try {
+      const transport = context.env.publicNetworkFetch;
+      const stats = await fetchCommunityPluginStats({
+        registryUrl: registryUrl.href,
+        request: (input, init) => {
+          if (!transport) return fetch(input, init);
+          const target = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+          return transport(target, init ?? {});
+        },
+      });
+      if (!stats) return notFound(context, "Community plugin stats are not available.");
+      return context.body(stats.statsBytes, 200, {
+        "Cache-Control": "private, max-age=300",
+        "Content-Type": "application/json; charset=utf-8",
+      });
+    } catch (error) {
+      return apiError(
+        context,
+        "community_stats_unavailable",
+        error instanceof Error ? error.message : "Community plugin stats are unavailable.",
         502,
       );
     }
@@ -426,6 +503,22 @@ export const registerPluginDistributionRoutes = (app: Hono<AppEnv>) => {
     try {
       const text = await loadCachedPluginManifest(cacheKey, () => readGithubRepositoryManifestText({ owner, repository }));
       return respondWithGithubManifestText(context, text);
+    } catch (error) {
+      return githubUpstreamError(context, error);
+    }
+  });
+
+  app.get("/api/v1/plugins/github/:owner/:repository/releases/tags/:releaseTag/submission-metadata", async (context) => {
+    const owner = context.req.param("owner");
+    const repository = context.req.param("repository");
+    const releaseTag = context.req.param("releaseTag");
+    if (!hasValidRepositoryCoordinates(owner, repository) || !RELEASE_TAG_PATTERN.test(releaseTag)) {
+      return badRequest(context, "Invalid GitHub release coordinates.");
+    }
+    try {
+      const metadata = await readGithubSubmissionMetadata({ owner, repository, releaseTag });
+      context.header("Cache-Control", "private, max-age=60");
+      return context.json(metadata);
     } catch (error) {
       return githubUpstreamError(context, error);
     }

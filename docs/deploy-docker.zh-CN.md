@@ -63,6 +63,8 @@ docker compose ps
 官方镜像为 `ghcr.io/tianma-if/edgeever`，支持 `linux/amd64` 与 `linux/arm64`。
 生产环境应通过 `EDGE_EVER_VERSION` 固定正式版本标签。
 
+> 自 `v2.43.0` 之后的版本起，已弃用腾讯云 TCR 镜像托管。此前通过 `--mirror tcr` 部署的用户，请重跑 `curl -fsSL https://edgeever.org/install.sh | bash -s -- --image ghcr.io/tianma-if/edgeever`，或手动将 `~/edgeever/.env` 中的 `EDGE_EVER_IMAGE` 改为 `ghcr.io/tianma-if/edgeever`（如已启用自动更新，建议通过重跑上述命令一并刷新 `~/edgeever/update.sh`）；已有密码与 `/data` 数据卷保持不变。
+
 Compose 会创建一个命名卷。所有需要在容器替换后保留的数据都位于 `/data`：
 
 ```text
@@ -89,7 +91,7 @@ Compose 会创建一个命名卷。所有需要在容器替换后保留的数据
 | `EDGE_EVER_SESSION_TTL_DAYS`           | `400`    | 登录会话有效期                            |
 | `EDGE_EVER_IDLE_TIMEOUT_SECONDS`       | `120`    | Bun 流式响应空闲超时，可设为 10 到 255 秒 |
 | `EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY` | 写入 `/data` | 可选的独立 AI 凭据加密密钥。未设置时，Docker 会把认证 Secret 或自动生成的密钥写入 `/data/edgeever-secrets.json`。 |
-| `EDGE_EVER_COMMUNITY_REGISTRY_URL` | 不设置 | 可选。签名社区插件目录的 HTTPS 地址。不设置时，市场只显示内置官方插件。 |
+| `EDGE_EVER_COMMUNITY_REGISTRY_URL` | `https://plugins.edgeever.org/community-registry.json` | 签名社区插件目录的 HTTPS 地址。设为 `off` 或 `disabled` 可关闭社区目录、仅显示内置官方插件。 |
 
 Secret 可在受支持的变量名后追加 `_FILE`，并指向 Docker secret，例如
 `EDGE_EVER_AUTH_PASSWORD_FILE=/run/secrets/auth_password`。密码/hash 和 S3

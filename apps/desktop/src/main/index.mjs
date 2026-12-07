@@ -35,7 +35,14 @@ import {
   normalizeStagedResourcePart,
   remapStagedResourceMetadata,
 } from "./staged-resource.mjs";
-import { cacheStagedResourceBytes, listPendingStagedResources, listStagedResourceMetadata, readStagedResourceMetadata, recordStagedResourceAlias } from "./staged-resource-alias.mjs";
+import {
+  cacheStagedResourceBytes,
+  listPendingStagedResources,
+  listStagedResourceMetadata,
+  readStagedResourceMetadata,
+  recordStagedResourceAlias,
+  recordStagedResourceUploadSession,
+} from "./staged-resource-alias.mjs";
 import {
   isMountedDiskImageVolume,
   isMountedInstallerPath,
@@ -44,6 +51,7 @@ import {
 import { userDataDirectoryFromArguments } from "./user-data-directory.mjs";
 import { PRINT_PDF_OPTIONS } from "./print-pdf.mjs";
 import { createAppWindowOpenHandler, isAllowedAppNavigation, isAllowedPrintPreviewUrl, isResourceDownloadUrl } from "./window-open-policy.mjs";
+import { createPermissionRequestHandler } from "./permission-policy.mjs";
 import { showWindow } from "./window-visibility.mjs";
 import { formatGlobalShortcutForHumans, globalShortcutAccelerator, globalShortcutAcceleratorsConflict, normalizeGlobalShortcutBinding, parseStoredGlobalShortcuts, replaceGlobalShortcut, toggleMainWindow } from "./global-shortcut.mjs";
 import { trayIconPath } from "./tray-icon.mjs";
@@ -60,6 +68,7 @@ import { readDesktopDeviceModel } from "./desktop-device-model.mjs";
 import { createRendererStartupGuard } from "./renderer-startup-guard.mjs";
 import { waitForChildProcessSpawn } from "./child-process-start.mjs";
 import { ScheduledTaskScheduler } from "./scheduled-task-scheduler.mjs";
+import { createDesktopConnectorExecutor, registerConnectorIpc } from "./connector-executor.mjs";
 import { desktopMenuCopy, screenshotRegionCopy } from "./desktop-menu.mjs";
 import { desktopDialogCopy, formatDesktopCopy } from "./desktop-copy.mjs";
 import { createHeadingShortcutGuard } from "./heading-shortcut.mjs";
@@ -76,7 +85,7 @@ import { normalizeUpdateProgress } from "./update-progress.mjs";
 import { inspectWindowsTaskbarShortcuts } from "./windows-taskbar-diagnostics.mjs";
 import { testPicGoConnection, createPicGoUploadQueue, uploadPicGoImage } from "./picgo.mjs";
 import { listImgBedChannels, testImgBedConnection, uploadImgBedImage } from "./imgbed.mjs";
-import { createPluginPublicNetworkRuntime } from "./plugin-public-network.mjs";
+import { createElectronPublicFetch, createPluginPublicNetworkRuntime } from "./plugin-public-network.mjs";
 import { createAiDirectRuntime } from "./ai-direct.mjs";
 import { chooseTrustedAcpPath, createAcpPathStore, validateTrustedAcpPath } from "./acp-path-store.mjs";
 import { createAcpHostRuntime, registerAcpIpc } from "./acp-host.mjs";
@@ -181,7 +190,12 @@ let rendererCrashDialogOpen = false;
 let rendererStartupFailureDialogOpen = false;
 let rendererStartupGuard = null;
 let rendererUnresponsiveTimer = null;
-const pluginPublicNetwork = createPluginPublicNetworkRuntime();
+const pluginPublicNetwork = createPluginPublicNetworkRuntime({
+  fetchPublic: createElectronPublicFetch({
+    request: (options) => net.request(options),
+    resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+  }),
+});
 const aiDirect = createAiDirectRuntime({
   fetchImpl: (url, init) => net.fetch(url, { ...init, credentials: "omit" }),
 });
@@ -205,6 +219,23 @@ const scheduledTaskScheduler = new ScheduledTaskScheduler({
     message: error instanceof Error ? error.message : String(error),
   }),
 });
+const pendingConnectorScheduleRuns = [];
+const sendConnectorScheduleRun = (task, scheduledFor) => {
+  const payload = { task, scheduledFor: scheduledFor.toISOString() };
+  if (!mainWindow || mainWindow.isDestroyed() || !rendererReady) {
+    pendingConnectorScheduleRuns.push(payload);
+    return;
+  }
+  mainWindow.webContents.send("desktop:connector-schedule-run", payload);
+};
+const connectorScheduler = new ScheduledTaskScheduler({
+  onRun: async (task, scheduledFor) => sendConnectorScheduleRun(task, scheduledFor),
+  onError: (error, task) => void writeDiagnostic("connector.scheduler-error", {
+    taskId: task?.id,
+    message: error instanceof Error ? error.message : String(error),
+  }),
+});
+const desktopConnectorExecutor = createDesktopConnectorExecutor();
 const updateCheckIntervalMs = 60 * 60 * 1_000;
 const updateCheckFocusThrottleMs = 15 * 60 * 1_000;
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -885,6 +916,9 @@ const flushPendingScheduledTaskRuns = () => {
   while (pendingScheduledTaskRuns.length > 0) {
     mainWindow.webContents.send("desktop:scheduled-task", pendingScheduledTaskRuns.shift());
   }
+  while (pendingConnectorScheduleRuns.length > 0) {
+    mainWindow.webContents.send("desktop:connector-schedule-run", pendingConnectorScheduleRuns.shift());
+  }
 };
 
 const pendingWeChatImports = [];
@@ -1550,9 +1584,10 @@ const noteWindows = createNoteWindowController({
 
 // Note windows run the same app code as the main window and may use its
 // renderer features; account, instance and global settings stay main-only.
-const isAppRendererSender = (event) => (
-  event.sender === mainWindow?.webContents || noteWindows.isNoteWindowContents(event.sender)
-) && event.senderFrame === event.sender.mainFrame;
+const isAppWebContents = (contents) => Boolean(contents) && (
+  contents === mainWindow?.webContents || noteWindows.isNoteWindowContents(contents)
+);
+const isAppRendererSender = (event) => isAppWebContents(event.sender) && event.senderFrame === event.sender.mainFrame;
 
 const confirmMacInstallation = async () => {
   if (!app.isPackaged || process.platform !== "darwin" || existsSync(installationMarkerPath())) return;
@@ -1621,7 +1656,10 @@ const startApplication = async () => {
     if (result) return writeDiagnostic("windows.taskbar-shortcuts", result);
   }).catch((error) => { void writeDiagnostic("windows.taskbar-shortcuts-unavailable", { message: error.message }); });
   await writeFile(crashMarkerPath(), new Date().toISOString());
-  session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionRequestHandler(createPermissionRequestHandler({
+    isAppWebContents,
+    getRendererUrl: desktopRendererEntryUrl,
+  }));
   registerDesktopAppProtocol();
   registerResourceProtocol();
   await preparePackagedRendererOrigin();
@@ -1933,6 +1971,13 @@ const startApplication = async () => {
     if (!Array.isArray(tasks) || tasks.length > 1_000) throw new Error("Invalid scheduled task list");
     await scheduledTaskScheduler.reconcile(tasks);
     return { scheduled: scheduledTaskScheduler.entries.size };
+  });
+  registerConnectorIpc(ipcMain, desktopConnectorExecutor, {
+    isAllowedSender: (event) => event.sender === mainWindow?.webContents,
+    onSyncSchedules: async (tasks) => {
+      await connectorScheduler.reconcile(tasks);
+      return { scheduled: connectorScheduler.entries.size };
+    },
   });
   ipcMain.handle("desktop:record-renderer-error", async (event, details) => {
     if (!isAppRendererSender(event)) throw new Error("Renderer diagnostics must come from the main window");
@@ -2262,6 +2307,11 @@ const startApplication = async () => {
     const result = await recordStagedResourceAlias(stagedResourceDirectory(), id, uploadedUrl);
     await restrictFile(join(stagedResourceDirectory(), `${id}.json`));
     return { id: result.id, resourceId: result.resourceId };
+  });
+  ipcMain.handle("desktop:record-staged-resource-upload-session", async (_event, id, uploadSession) => {
+    const result = await recordStagedResourceUploadSession(stagedResourceDirectory(), id, uploadSession);
+    await restrictFile(join(stagedResourceDirectory(), `${id}.json`));
+    return { id: result.id, uploadSession: result.uploadSession ?? null };
   });
   ipcMain.handle("desktop:remap-staged-resource-memo-ids", async (_event, mappings) => {
     if (!Array.isArray(mappings) || mappings.length === 0) return { updated: 0 };

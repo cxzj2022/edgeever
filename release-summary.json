@@ -1,26 +1,32 @@
 {
-  "version": "2.35.0",
+  "version": "2.45.0",
   "changes": {
     "en-US": [
-      "Multidimensional tables now support row-level sync and chunked ZIP backups on D1 and Docker. Self-hosted servers migrate existing tables in the background. After migration, use a server version that supports shared records if you need to roll back. See #900.",
-      "Pinned notes stay at the top of the note list in every sort order.",
-      "On macOS, EdgeEver explains how to enable WeChat sharing when EdgeEver is missing from the share menu.",
-      "iOS dark mode now uses neutral colors across the app and editor.",
-      "The Web login and settings pages now link to the creator’s X profile."
+      "Streamlined external connector onboarding and sync feedback with automatic credential verification, safe first-time pull sync, result jump links, and an icon-only editor header connector button; Email IMAP connectors now run on desktop only.",
+      "Fixed Markdown normalization when pulling notes from Notion and Feishu Docs by cleaning Notion empty-block tags, decoding Feishu-encoded links, and stripping duplicate leading titles.",
+      "Unified note image compression across Web, desktop, Android, and iOS to convert large images to WebP while preserving long-screenshot and wide-diagram readability, skipping small and animated images, and adding a setting description.",
+      "Aligned Android and iOS blockquote card styling and reading typography with the desktop editor.",
+      "Fixed the Web Clipper extension not clamping overly long X post titles to the API length limit when saving tweets. Thanks to @qq2514568380 (#975).",
+      "Added a 'Buy the author a coffee' sponsor link in Settings.",
+      "Removed Tencent Cloud TCR/COS Docker mirror support and the --mirror installer flag, standardizing official container distribution on ghcr.io/tianma-if/edgeever; existing --mirror tcr deployments can switch to GHCR following the Docker deployment guide."
     ],
     "zh-CN": [
-      "多维表格在 D1 和 Docker 上支持按记录同步和分块 ZIP 备份。自托管服务升级后会在后台迁移现有表格。迁移完成后若需回滚，请使用支持共享记录的服务版本。详见 #900。",
-      "置顶笔记在所有排序方式下都显示在笔记列表顶部。",
-      "在 macOS 上，如果微信分享菜单里找不到 EdgeEver，应用会提示如何启用分享扩展。",
-      "iOS 深色模式在应用和编辑器中统一使用中性色。",
-      "Web 登录和设置页面新增开发者的 X 主页链接。"
+      "优化外部连接器首次配置与同步体验：保存凭证后自动验证授权，配置规则后自动执行安全首次拉取并提供同步结果反馈与跳转；编辑器顶栏连接器按钮改为紧凑图标样式；同时明确邮箱 IMAP 连接器仅在桌面端运行。",
+      "修复从 Notion 和飞书文档拉取笔记时的 Markdown 格式问题，自动清理 Notion 空块占位标签、解码飞书编码链接并移除重复首行标题。",
+      "统一 Web、桌面端、Android 与 iOS 端的笔记图片压缩策略：上传大图前自动转为 WebP，按宽高比保护长截图与宽图的文字清晰度，并跳过小图与动图；设置页新增压缩说明。",
+      "统一 Android 与 iOS 端引用块卡片样式及正文阅读排版，与桌面端视觉体验保持一致。",
+      "修复浏览器剪藏插件保存 X 帖子时未裁剪超长标题导致超出接口长度限制的问题。感谢 @qq2514568380（#975）。",
+      "设置页新增「请作者喝一杯咖啡」赞助入口。",
+      "移除腾讯云 TCR / COS Docker 镜像源及安装脚本 --mirror 选项，官方镜像统一通过 ghcr.io/tianma-if/edgeever 分发；此前使用 --mirror tcr 部署的用户可按 Docker 部署文档切换回 GHCR。"
     ],
     "ja": [
-      "D1 と Docker で多次元テーブルのレコード単位の同期と分割 ZIP バックアップに対応しました。セルフホスト版のアップグレード後、既存のテーブルはバックグラウンドで移行されます。移行後にロールバックする場合は、共有レコード対応のサーバーバージョンを使用してください。",
-      "どの並べ替え方法でも、ピン留めしたノートが一覧の先頭に表示されるようになりました。",
-      "macOS の WeChat の共有メニューに EdgeEver が表示されないとき、共有拡張機能の有効化手順を案内します。",
-      "iOS のダークモードで、アプリとエディターにニュートラルな配色を採用しました。",
-      "Web 版のログイン画面と設定画面に開発者の X プロフィールへのリンクを追加しました。"
+      "外部コネクタの初回設定と同期体験を改善し、認証情報の自動検証、安全な初回プル同期、結果フィードバック、エディタヘッダーのアイコン表示に対応しました。メール IMAP コネクタはデスクトップ版専用となります。",
+      "Notion と Feishu Docs から取得したノートの Markdown 正規化を修正し、空ブロックタグの除去、エンコード済みリンクの復号、重複タイトルの削除に対応しました。",
+      "Web・デスクトップ・Android・iOS でノート画像圧縮ポリシーを統一し、大きな画像を WebP に変換しつつ縦長スクリーンショットの可読性を維持し、小画像や動画像をスキップするようにしました。",
+      "Android と iOS の引用カードスタイルと本文タイポグラフィをデスクトップ版と統一しました。",
+      "Web Clipper 拡張機能で X 投稿を保存する際、長すぎるタイトルが API の文字数制限内に切り詰められない問題を修正しました（@qq2514568380、#975）。",
+      "設定画面に「作者にコーヒーをおごる」スポンサーリンクを追加しました。",
+      "Tencent Cloud TCR/COS の Docker ミラー対応と --mirror オプションを廃止し、公式イメージ配布を ghcr.io/tianma-if/edgeever に統一しました。"
     ]
   }
 }
