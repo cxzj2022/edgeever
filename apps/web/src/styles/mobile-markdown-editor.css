@@ -394,6 +394,36 @@ input {
   background: rgb(2 6 23 / 0.62);
 }
 
+:root.dark .mobile-editor-notebook-sheet-handle {
+  background: #475569;
+}
+
+:root.dark .mobile-editor-notebook-sheet-header {
+  border-bottom-color: #334155;
+}
+
+:root.dark .mobile-editor-notebook-sheet-header h2 {
+  color: #f8fafc;
+}
+
+:root.dark .mobile-editor-notebook-sheet-header button {
+  background: #334155;
+  color: #cbd5e1;
+}
+
+:root.dark .mobile-editor-notebook-option {
+  color: #e2e8f0;
+}
+
+:root.dark .mobile-editor-notebook-option[aria-current="page"] {
+  background: #14532d;
+  color: #86efac;
+}
+
+:root.dark .mobile-editor-notebook-option:active {
+  background: #334155;
+}
+
 .mobile-editor-notebook-sheet-handle {
   width: 38px;
   height: 4px;
@@ -817,7 +847,7 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
 }
 
 .edgeever-mobile-tiptap-content .tableWrapper {
-  --mobile-table-column-width: clamp(4.5rem, 24cqi, 12rem);
+  --mobile-table-column-width: clamp(7.5rem, 38cqi, 12rem);
   container-type: inline-size;
   display: block;
   width: 100%;
@@ -847,56 +877,63 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
   table-layout: fixed;
 }
 
-/* Container query responsive column distributions for 1-4 columns */
-.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:last-child) {
-  --mobile-table-column-width: 100cqi;
-}
-
-.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(2)) {
-  --mobile-table-column-width: 50cqi;
-}
-
-.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(3)) {
-  --mobile-table-column-width: calc(100cqi / 3);
-}
-
-.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(4)) {
-  --mobile-table-column-width: 25cqi;
-}
-
-/* For tables with 5+ columns on narrow viewports, expand width and scroll inside tableWrapper */
-.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(n+5)) {
-  width: max-content;
-  --mobile-table-column-width: clamp(4.5rem, 24cqi, 12rem);
-}
-
-/* For tables without colgroup (plain markdown or pasted html), allow natural distribution */
-.edgeever-mobile-tiptap-content table:not(:has(colgroup)) {
+/* 1-3 columns fit naturally by content while protecting a readable minimum width */
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(-n+3)) {
+  --mobile-table-column-width: initial;
   table-layout: auto;
   width: 100%;
   min-width: 100%;
 }
 
-.edgeever-mobile-tiptap-content table col {
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(2)) {
+  --mobile-table-min-column-width: 5.5rem;
+}
+
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(3)) {
+  --mobile-table-min-column-width: 6.5rem;
+}
+
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(-n+3)) col {
+  width: auto !important;
+  min-width: 0 !important;
+}
+
+/* For tables with 4+ columns on narrow viewports, expand width and scroll inside tableWrapper */
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(n+4)) {
+  width: max-content;
+  --mobile-table-column-width: clamp(7.5rem, 38cqi, 12rem);
+  --mobile-table-min-column-width: var(--mobile-table-column-width);
+}
+
+.edgeever-mobile-tiptap-content table:has(> colgroup > col:first-child:nth-last-child(n+4)) col {
   width: var(--mobile-table-column-width) !important;
   min-width: var(--mobile-table-column-width) !important;
+}
+
+/* For tables without colgroup (plain markdown or pasted html), allow natural distribution with a readable floor */
+.edgeever-mobile-tiptap-content table:not(:has(colgroup)) {
+  --mobile-table-column-width: initial;
+  --mobile-table-min-column-width: clamp(7rem, 34cqi, 11rem);
+  table-layout: auto;
+  width: 100%;
+  min-width: 100%;
 }
 
 .edgeever-mobile-tiptap-content th,
 .edgeever-mobile-tiptap-content td {
   position: relative;
   width: var(--mobile-table-column-width, auto);
-  min-width: var(--mobile-table-column-width, 3.5rem);
+  min-width: var(--mobile-table-min-column-width, var(--mobile-table-column-width, 0));
   max-width: var(--mobile-table-column-width, none);
   border: 0;
   border-right: 1px solid #e2e8f0;
   border-bottom: 1px solid #e2e8f0;
-  padding: 0.48rem 0.8rem;
+  padding: 0.45rem 0.6rem;
   text-align: left;
   vertical-align: top;
   white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
   line-height: 1.45;
   transition: background-color 120ms ease;
 }
@@ -904,17 +941,23 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
 .edgeever-mobile-tiptap-content th {
   background: #f8fafc;
   color: #0f172a;
-  font-size: 0.84rem;
+  font-size: 1em;
   font-weight: 600;
+  word-break: keep-all;
 }
 
-.edgeever-mobile-tiptap-content th:last-child,
-.edgeever-mobile-tiptap-content td:last-child {
+.edgeever-mobile-tiptap-content table:not(:has([rowspan])) th:last-child,
+.edgeever-mobile-tiptap-content table:not(:has([rowspan])) td:last-child {
   border-right: 0;
 }
 
-.edgeever-mobile-tiptap-content tr:last-child td {
+.edgeever-mobile-tiptap-content table:not(:has([rowspan])) tr:last-child th,
+.edgeever-mobile-tiptap-content table:not(:has([rowspan])) tr:last-child td {
   border-bottom: 0;
+}
+
+.edgeever-mobile-tiptap-content table:has([rowspan]) {
+  margin-bottom: -1px;
 }
 
 .edgeever-mobile-tiptap-content tbody tr:nth-child(even) td {
@@ -940,9 +983,28 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
   background: rgb(16 185 129 / 0.14);
 }
 
+:root.dark .edgeever-mobile-tiptap-content,
+html.dark .edgeever-mobile-tiptap-content {
+  color: #f8fafc;
+}
+
 :root.dark .edgeever-mobile-tiptap-content blockquote {
   color: #e7e5e4;
   background: rgb(255 255 255 / 0.05);
+}
+
+:root.dark .edgeever-mobile-tiptap-content hr {
+  border-top-color: var(--memo-content-divider-color, #475569);
+}
+
+:root.dark .edgeever-mobile-tiptap-content ul[data-type="taskList"] li[data-checked] > label input {
+  accent-color: #cbd5e1;
+}
+
+:root.dark .edgeever-mobile-tiptap-content .ee-inline-field {
+  border-color: #334155;
+  background: #1e293b;
+  color: #cbd5e1;
 }
 
 :root.dark .edgeever-mobile-tiptap-content th {
@@ -962,6 +1024,36 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
   color: #e2e8f0;
 }
 
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-toolbar {
+  border-color: #334155;
+  background: rgb(30 41 59 / 0.94);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+}
+
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-tool-button {
+  color: #cbd5e1;
+}
+
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-tool-button:active,
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-tool-button:focus-visible,
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-tool-button[aria-pressed="true"] {
+  background: #14532d;
+  color: #86efac;
+}
+
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-preview {
+  border-color: #334155;
+  background: var(--workspace-editor, #1e293b);
+}
+
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-message {
+  color: #94a3b8;
+}
+
+:root.dark .edgeever-mobile-tiptap-content .edgeever-mermaid-error {
+  color: #fda4af;
+}
+
 :root.dark .edgeever-mobile-tiptap-content .tableWrapper {
   border-color: #334155;
   background: #0f172a;
@@ -979,6 +1071,11 @@ html.dark .edgeever-mobile-tiptap-content a:hover {
 
 :root.dark .edgeever-mobile-tiptap-content tbody tr:hover td {
   background: #1e293b;
+}
+
+:root.dark .mobile-editor-fallback {
+  border-color: #334155;
+  color: #cbd5e1;
 }
 
 .edgeever-mobile-tiptap-content p.is-editor-empty:first-child::before {

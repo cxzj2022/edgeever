@@ -68,6 +68,7 @@ import { readDesktopDeviceModel } from "./desktop-device-model.mjs";
 import { createRendererStartupGuard } from "./renderer-startup-guard.mjs";
 import { waitForChildProcessSpawn } from "./child-process-start.mjs";
 import { ScheduledTaskScheduler } from "./scheduled-task-scheduler.mjs";
+import { registerDesktopNotificationIpc } from "./desktop-notification-ipc.mjs";
 import { createDesktopConnectorExecutor, registerConnectorIpc } from "./connector-executor.mjs";
 import { desktopMenuCopy, screenshotRegionCopy } from "./desktop-menu.mjs";
 import { desktopDialogCopy, formatDesktopCopy } from "./desktop-copy.mjs";
@@ -96,6 +97,7 @@ import {
   createLoginItemController,
   shouldStartHidden,
 } from "./login-item.mjs";
+import { createMenuBarPreferenceController } from "./menu-bar-preference.mjs";
 import {
   RENDERER_HIBERNATE_PREPARE_TIMEOUT_MS,
   createRendererHibernateController,
@@ -115,6 +117,7 @@ import {
 const { autoUpdater } = electronUpdater;
 const headingShortcutGuard = createHeadingShortcutGuard();
 const noteWindowHeadingShortcutGuards = new WeakMap();
+let menuBarPreferences = null;
 
 const linuxUpdateTestMode = process.platform === "linux"
   && process.env.GITHUB_ACTIONS === "true"
@@ -1028,6 +1031,7 @@ const buildApplicationMenu = () => {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  menuBarPreferences?.applyAll();
 };
 
 const buildTrayContextMenu = () => {
@@ -1398,6 +1402,7 @@ const createWindow = async ({ show = true } = {}) => {
     minWidth: 960,
     minHeight: 640,
     show,
+    ...menuBarPreferences?.browserWindowOptions(),
     webPreferences: {
       preload: join(currentDirectory, "../preload/index.cjs"),
       contextIsolation: true,
@@ -1405,6 +1410,7 @@ const createWindow = async ({ show = true } = {}) => {
       sandbox: true,
     },
   });
+  menuBarPreferences?.attachWindow(mainWindow);
   rendererReady = false;
   armRendererStartupGuard();
   if (show && state.isMaximized) mainWindow.maximize();
@@ -1426,7 +1432,10 @@ const createWindow = async ({ show = true } = {}) => {
   headingShortcutGuard.attach(mainWindow.webContents);
   mainWindow.webContents.on("did-create-window", (childWindow) => attachEditContextMenu(childWindow.webContents));
   mainWindow.on("hide", syncRendererHibernate);
-  mainWindow.on("hide", () => globalShortcut.setSuspended(false));
+  mainWindow.on("hide", () => {
+    globalShortcut.setSuspended(false);
+    menuBarPreferences?.setShortcutSuspended(false);
+  });
   mainWindow.on("show", syncRendererHibernate);
   mainWindow.on("minimize", syncRendererHibernate);
   mainWindow.on("restore", syncRendererHibernate);
@@ -1455,7 +1464,10 @@ const createWindow = async ({ show = true } = {}) => {
     });
     rendererStartupGuard?.fail({ kind: "preload-error", message: String(error?.message || error).slice(0, 2000) });
   });
-  mainWindow.webContents.on("did-start-loading", () => globalShortcut.setSuspended(false));
+  mainWindow.webContents.on("did-start-loading", () => {
+    globalShortcut.setSuspended(false);
+    menuBarPreferences?.setShortcutSuspended(false);
+  });
   mainWindow.webContents.on("console-message", (details) => {
     if (details.level !== "error") return;
     void writeDiagnostic("renderer.console-error", {
@@ -1470,6 +1482,7 @@ const createWindow = async ({ show = true } = {}) => {
   mainWindow.webContents.on("render-process-gone", (_event, details) => {
     headingShortcutGuard.reset();
     globalShortcut.setSuspended(false);
+    menuBarPreferences?.setShortcutSuspended(false);
     clearRendererUnresponsiveTimer();
     void writeDiagnostic("renderer.gone", details);
     void handleRendererProcessGone(details);
@@ -1528,6 +1541,7 @@ const createNoteWindow = (memoId) => {
     minWidth: 480,
     minHeight: 400,
     show: false,
+    ...menuBarPreferences?.browserWindowOptions(),
     webPreferences: {
       preload: join(currentDirectory, "../preload/index.cjs"),
       contextIsolation: true,
@@ -1535,6 +1549,7 @@ const createNoteWindow = (memoId) => {
       sandbox: true,
     },
   });
+  menuBarPreferences?.attachWindow(window);
   window.once("ready-to-show", () => showWindow(window));
   attachEditContextMenu(window.webContents);
   const windowHeadingShortcutGuard = createHeadingShortcutGuard();
@@ -1669,6 +1684,22 @@ const startApplication = async () => {
   void writeDiagnostic("sidecar.ready", { scope: sidecarScopeKey });
   createTray();
   await loadGlobalShortcut();
+  menuBarPreferences = createMenuBarPreferenceController({
+    platform: process.platform,
+    preferencePath: join(app.getPath("userData"), "menu-bar.json"),
+    readFile,
+    writeFile,
+    rename,
+    unlink,
+    getWindows: () => [mainWindow, ...noteWindows.windows()].filter(Boolean),
+  });
+  try {
+    await menuBarPreferences.load();
+  } catch (error) {
+    void writeDiagnostic("menu-bar.load-failed", {
+      message: String(error?.message || error).slice(0, 500),
+    });
+  }
   const loginItems = createLoginItemController({
     platform: process.platform,
     packaged: app.isPackaged,
@@ -1755,6 +1786,14 @@ const startApplication = async () => {
     if (event.sender !== mainWindow?.webContents) return null;
     return loginItems.update(patch);
   });
+  ipcMain.handle("desktop:menu-bar", (event) => {
+    if (event.sender !== mainWindow?.webContents) return null;
+    return menuBarPreferences?.current() ?? null;
+  });
+  ipcMain.handle("desktop:set-menu-bar", (event, patch) => {
+    if (event.sender !== mainWindow?.webContents) return null;
+    return menuBarPreferences?.update(patch) ?? null;
+  });
   ipcMain.handle("desktop:set-global-shortcut", (event, binding) => {
     if (event.sender !== mainWindow?.webContents) return null;
     return setGlobalShortcut(binding);
@@ -1766,6 +1805,7 @@ const startApplication = async () => {
   ipcMain.handle("desktop:capture-global-shortcut", (event, capturing) => {
     if (event.sender !== mainWindow?.webContents || typeof capturing !== "boolean") return false;
     globalShortcut.setSuspended(capturing);
+    menuBarPreferences?.setShortcutSuspended(capturing);
     return true;
   });
   ipcMain.handle("desktop:set-account-scope", async (event, accountId) => {
@@ -1972,6 +2012,14 @@ const startApplication = async () => {
     await scheduledTaskScheduler.reconcile(tasks);
     return { scheduled: scheduledTaskScheduler.entries.size };
   });
+  registerDesktopNotificationIpc(ipcMain, {
+    isAllowedSender: (event) => event.sender === mainWindow?.webContents && event.senderFrame === event.sender.mainFrame,
+    isValidMemoId: isValidNoteWindowMemoId,
+    isSupported: () => Notification.isSupported(),
+    createNotification: (options) => new Notification(options),
+    showMainWindow: () => showWindow(mainWindow),
+    sendCommand: (command) => sendDesktopCommand(command),
+  });
   registerConnectorIpc(ipcMain, desktopConnectorExecutor, {
     isAllowedSender: (event) => event.sender === mainWindow?.webContents,
     onSyncSchedules: async (tasks) => {
@@ -2022,10 +2070,14 @@ const startApplication = async () => {
     const memoId = isAppRendererSender(event) ? noteWindows.memoIdForContents(event.sender) : null;
     if (memoId) sendDesktopCommand(`note-window-saved:${memoId}`);
   });
-  ipcMain.handle("desktop:open-memo-in-main-window", (event, memoId) => {
+  ipcMain.handle("desktop:open-memo-in-main-window", (event, memoId, heading) => {
     if (!isAppRendererSender(event) || !noteWindows.isNoteWindowContents(event.sender) || !isValidNoteWindowMemoId(memoId)) return false;
     showWindow(mainWindow);
-    sendDesktopCommand(`open-memo:${memoId}`);
+    const trimmedHeading = typeof heading === "string" ? heading.trim() : "";
+    const command = trimmedHeading && trimmedHeading.length <= 512
+      ? `open-memo:${memoId}#${encodeURIComponent(trimmedHeading)}`
+      : `open-memo:${memoId}`;
+    sendDesktopCommand(command);
     return true;
   });
   ipcMain.handle("desktop:open-renderer-issue", async (event, details) => {

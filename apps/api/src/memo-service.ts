@@ -1,4 +1,13 @@
-import { hasPosterDocumentMarker, parsePosterDocument, hasWhiteboardDocumentMarker, parseWhiteboardDocument } from "@edgeever/shared";
+import {
+  hasPosterDocumentMarker,
+  parsePosterDocument,
+  hasWhiteboardDocumentMarker,
+  listWhiteboardResourceIds,
+  parseWhiteboardDocument,
+  WHITEBOARD_PREVIEW_FILENAME,
+  WHITEBOARD_SCENE_FILENAME,
+  type WhiteboardDocument,
+} from "@edgeever/shared";
 import {
   createExcerpt,
   DEFAULT_MEMO_TITLE,
@@ -16,7 +25,10 @@ import {
   isMemoEditBindingValid,
   listTableAttachmentResourceIds,
   normalizeTags,
+  getTablePageField,
   parseTableDocument,
+  buildTableDocumentMarkdown,
+  updateTableCell,
   type TableDocument,
   type TableRecord,
   type TableRowReceipt,
@@ -60,6 +72,7 @@ import {
   type NotebookAccess,
 } from "./token-notebook-access";
 import type { DatabaseAdapter, PreparedStatementAdapter } from "./storage-contract";
+import { assertRowPageWrite, rowPageWrites } from "./table-row-pages";
 import { SharedTableStore } from "./shared-table-store";
 import { compactSharedMemo, hydrateSharedMemo, hydrateSharedMemoRows, readActiveTableStorage, readSharedMemoMarkdown } from "./table-memo-storage";
 import { dropSavedIndexesForMemos } from "./shared-table-index";
@@ -70,10 +83,13 @@ export type MemoMutationCommit = {
   before: PreparedStatementAdapter[];
   after: (memoId: string) => PreparedStatementAdapter[];
   restoreRevision?: { id: string; revision: number };
+  fromRowPage?: boolean;
 };
 
 
 export type MemoDetailRow = MemoSummaryRow & {
+  row_table_id?: string | null;
+  row_record_id?: string | null;
   content_json: string;
   content_markdown: string;
   content_text: string;
@@ -113,6 +129,7 @@ type MemoImportSourceRow = {
 
 export const mapMemoDetail = (row: MemoDetailRow): MemoDetail => ({
   ...mapMemoSummary(row),
+  ...(row.row_table_id && row.row_record_id ? { rowPage: { tableId: row.row_table_id, recordId: row.row_record_id } } : {}),
   contentJson: parseDoc(row.content_json),
   contentMarkdown: row.content_markdown,
   contentText: row.content_text,
@@ -479,10 +496,8 @@ export const getMemoDetailRow = async (
 ): Promise<MemoDetailRow | null> => {
   const row = await db
     .prepare(
-      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
-              m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
-              c.content_json, c.content_markdown, c.content_text, c.content_hash, c.shared_table_revision, c.stored_shared_table_revision,
-              m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id
+      `SELECT m.*, c.revision, c.content_json, c.content_markdown, c.content_text,
+              c.content_hash, c.shared_table_revision, c.stored_shared_table_revision
        FROM memos m
        INNER JOIN memo_contents_for_read c ON c.memo_id = m.id
        WHERE m.id = ? AND m.workspace_id = ? AND (? = 1 OR m.is_deleted = 0)`
@@ -523,6 +538,26 @@ export const getSharedMemoWriteState = (db: DatabaseAdapter, workspaceId: string
   shared_table_revision: number; memo_shared_revision: number | null; header_json: string; row_count: number;
 }>();
 
+export const readPageRow = async (db: DatabaseAdapter, workspaceId: string, tableId: string, recordId: string) => {
+  const current = await getSharedMemoWriteState(db, workspaceId, tableId);
+  if (current) {
+    const document = JSON.parse(current.header_json) as TableDocument;
+    const pageField = getTablePageField(document);
+    const row = await db.prepare(`SELECT cells_json FROM ee_table_records
+      WHERE workspace_id = ? AND table_id = ? AND record_id = ?`)
+      .bind(workspaceId, tableId, recordId).first<{ cells_json: string }>();
+    if (!row || !pageField) return null;
+    const record: TableRecord = { id: recordId, cells: JSON.parse(row.cells_json) };
+    return { current, document, pageField, record, notebookId: current.notebook_id, revision: current.revision };
+  }
+  const memo = await getMemoDetail(db, workspaceId, tableId);
+  const document = parseTableDocument(memo?.contentMarkdown);
+  const pageField = getTablePageField(document);
+  const record = document?.records.find(item => item.id === recordId);
+  if (!memo || !document || !pageField || !record) return null;
+  return { current: null, document, pageField, record, notebookId: memo.notebookId, revision: memo.revision };
+};
+
 export const applySharedMemoRecords = async (
   db: DatabaseAdapter,
   workspaceId: string,
@@ -532,6 +567,7 @@ export const applySharedMemoRecords = async (
   actor: AuditActor,
   actorLabel: string,
   related?: (receipt: TableRowReceipt) => PreparedStatementAdapter[],
+  fromRowPage?: boolean,
 ): Promise<TableRowReceipt> => {
   const now = isoNow();
   const nextRevision = current.revision + 1;
@@ -563,6 +599,7 @@ export const applySharedMemoRecords = async (
       db.prepare(`UPDATE memos SET updated_by = ?, updated_at = ? WHERE id = ? AND workspace_id = ?`)
         .bind(actorLabel, now, current.id, workspaceId),
       ...(related?.(receipt) ?? []),
+      ...(!fromRowPage ? await rowPageWrites(db, workspaceId, current.id, header, changes.puts, changes.deletes, actor, actorLabel, now) : []),
       upsertMemoSearchDocumentStatement(db, current.id, current.title ?? "", stored.content_text, parseJsonArray(current.tags_json).join(" ")),
       auditStatement(db, actor.actorType, actor.actorId, "memo.update", "memo", current.id, { revision: nextRevision }),
     ]);
@@ -1572,15 +1609,16 @@ export const updateMemoRecord = retryAtTableCutover(async (
       : input.contentMarkdown !== undefined
         ? markdownToDoc(input.contentMarkdown)
         : currentContentJson;
-  const contentMarkdown =
+  let contentMarkdown =
     input.contentMarkdown !== undefined
       ? input.contentMarkdown
       : input.contentJson !== undefined
         ? docToMarkdown(contentJson)
         : current.content_markdown;
   const contentText = hasDocumentUpdate ? docToText(contentJson) : current.content_text;
-  const title =
-    input.title !== undefined ? normalizeMemoTitle(input.title) : normalizeMemoTitle(current.title);
+  const currentTitle = normalizeMemoTitle(current.title);
+  const title = input.title === undefined ? currentTitle : normalizeMemoTitle(input.title);
+  const titleChanged = input.title !== undefined && title !== currentTitle;
   if (
     !input.allowDestructiveOverwrite &&
     isSuspiciousMemoOverwrite(current.title, current.content_text, title, contentText)
@@ -1607,6 +1645,14 @@ export const updateMemoRecord = retryAtTableCutover(async (
   }
   const currentTable = parseTableDocument(current.content_markdown);
   const nextTable = parseTableDocument(contentMarkdown);
+  const currentPageField = getTablePageField(currentTable);
+  const preservedPageField = currentPageField ? nextTable?.fields.find((field) => field.id === currentPageField.id) : undefined;
+  if (!commit?.restoreRevision && currentPageField && nextTable && !getTablePageField(nextTable)
+    && preservedPageField?.type === "text" && preservedPageField.page === undefined) {
+    // Older clients omit the flag. An explicit false still switches pages off.
+    preservedPageField.page = true;
+    contentMarkdown = buildTableDocumentMarkdown(nextTable).markdown;
+  }
   if (!commit?.restoreRevision && currentTable && !nextTable) {
     return {
       error: "table_update_required",
@@ -1622,29 +1668,12 @@ export const updateMemoRecord = retryAtTableCutover(async (
     };
   }
   const activeTable = hasDocumentUpdate && nextTable ? await readActiveTableStorage(db, workspaceId, id) : null;
-  // Shared revisions can still reference a removed attachment after the current row changes.
-  const removedAttachmentIds = !activeTable && current.shared_table_revision == null && currentTable && nextTable
-    ? [...listTableAttachmentResourceIds(currentTable)].filter((resourceId) => !listTableAttachmentResourceIds(nextTable).has(resourceId))
-    : [];
-  const releasedResources = removedAttachmentIds.length
-    ? await db.prepare(
-      `SELECT id, object_key, storage_config_id
-       FROM resources
-       WHERE memo_id = ? AND is_deleted = 0 AND id IN (${removedAttachmentIds.map(() => "?").join(", ")})`,
-    ).bind(id, ...removedAttachmentIds).all<ReleasedTableResource & { object_key: string; storage_config_id: string }>()
-    : { results: [] };
-  const releasedResourceRows = (releasedResources.results ?? []).map((row) => ({
-    id: row.id,
-    objectKey: row.object_key,
-    storageConfigId: row.storage_config_id,
-  }));
-  const releaseResourceStatements = releasedResourceRows.map((resource) => db.prepare(
-    `UPDATE resources SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND memo_id = ? AND is_deleted = 0`,
-  ).bind(updatedAt, updatedAt, resource.id, id));
+  const currentWhiteboard = parseWhiteboardDocument(current.content_markdown);
+  const nextWhiteboard = parseWhiteboardDocument(contentMarkdown);
   const contentHash = hasDocumentUpdate ? await sha256(contentMarkdown + JSON.stringify(contentJson)) : current.content_hash;
   const unchanged =
     notebookId === current.notebook_id
-    && title === normalizeMemoTitle(current.title)
+    && !titleChanged
     && JSON.stringify(tags) === current.tags_json
     && isPinned === Boolean(current.is_pinned)
     && contentHash === current.content_hash
@@ -1669,6 +1698,39 @@ export const updateMemoRecord = retryAtTableCutover(async (
     await shouldSnapshotMemoRevisionService(db, current, title, JSON.stringify(tags), contentHash, updatedAt))
     ? [createMemoRevisionStatementService(db, historySource, actorLabel, updatedAt)]
     : [];
+
+  // Shared revisions can still reference a removed attachment after the current row changes.
+  const removedAttachmentIds = !activeTable && current.shared_table_revision == null && currentTable && nextTable
+    ? [...listTableAttachmentResourceIds(currentTable)].filter((resourceId) => !listTableAttachmentResourceIds(nextTable).has(resourceId))
+    : [];
+  const releasedResources = removedAttachmentIds.length
+    ? await db.prepare(
+      `SELECT id, object_key, storage_config_id
+       FROM resources
+       WHERE memo_id = ? AND is_deleted = 0 AND id IN (${removedAttachmentIds.map(() => "?").join(", ")})`,
+    ).bind(id, ...removedAttachmentIds).all<ReleasedTableResource & { object_key: string; storage_config_id: string }>()
+    : { results: [] };
+  const releasedWhiteboardRows = hasDocumentUpdate && nextWhiteboard
+    ? await collectReleasedWhiteboardResources(
+      db,
+      id,
+      current.updated_at,
+      currentWhiteboard,
+      nextWhiteboard,
+      revisionStatements.length > 0,
+    )
+    : [];
+  const releasedResourceRows = [
+    ...(releasedResources.results ?? []).map((row) => ({
+      id: row.id,
+      objectKey: row.object_key,
+      storageConfigId: row.storage_config_id,
+    })),
+    ...releasedWhiteboardRows,
+  ];
+  const releaseResourceStatements = releasedResourceRows.map((resource) => db.prepare(
+    `UPDATE resources SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ? AND memo_id = ? AND is_deleted = 0`,
+  ).bind(updatedAt, updatedAt, resource.id, id));
   const editSessionStatements = editSession
     ? [
         db.prepare(
@@ -1728,7 +1790,25 @@ export const updateMemoRecord = retryAtTableCutover(async (
     }),
     ...(commit?.after(id) ?? []),
   ];
-  const guardedTableMutation = sharedRevision !== null || current.shared_table_revision != null || !!currentTable || !!nextTable;
+  if (currentTable && !commit?.fromRowPage) {
+    const remaining = new Set(nextTable?.records.map(row => row.id));
+    const deleted = currentTable.records.filter(row => !remaining.has(row.id)).map(row => row.id);
+    const effectiveTable = nextTable ?? currentTable;
+    const effectivePageField = getTablePageField(effectiveTable);
+    const switchedPageField = !commit?.restoreRevision && Boolean(effectivePageField) && currentPageField?.id !== effectivePageField?.id;
+    let syncedRows = nextTable?.records ?? [];
+    if (switchedPageField) {
+      syncedRows = [];
+    } else if (!commit?.restoreRevision && effectivePageField && nextTable) {
+      const previousCells = new Map(currentTable.records.map((row) => [row.id, row.cells[effectivePageField.id]]));
+      syncedRows = nextTable.records.filter((row) => previousCells.get(row.id) !== row.cells[effectivePageField.id]);
+    }
+    statements.push(...await rowPageWrites(db, workspaceId, id, effectiveTable,
+      syncedRows, deleted, actor, actorLabel, updatedAt));
+  }
+  const page = current.row_table_id && current.row_record_id && titleChanged && !currentTable
+    ? await readPageRow(db, workspaceId, current.row_table_id, current.row_record_id) : null;
+  const guardedTableMutation = !!current.row_table_id || sharedRevision !== null || current.shared_table_revision != null || !!currentTable || !!nextTable;
   if (guardedTableMutation) {
     statements.unshift(db.prepare(
       `INSERT INTO ee_table_assertion SELECT 0 WHERE NOT EXISTS (
@@ -1738,7 +1818,23 @@ export const updateMemoRecord = retryAtTableCutover(async (
     ).bind(notebookId, id, workspaceId, current.revision, current.content_hash));
   }
   try {
-    if (activeTable && nextTable && activeTable.revision !== null) {
+    if (page && current.row_table_id) {
+      await assertRowPageWrite(db, workspaceId, actor, new Set([page.notebookId]));
+      const field = page.pageField;
+      const value = input.title?.trim() ?? "";
+      if (page.current) {
+        const record = { ...page.record, cells: { ...page.record.cells, [field.id]: value } };
+        await applySharedMemoRecords(db, workspaceId, page.current, page.document, { puts: [record], deletes: [] },
+          actor, actorLabel, () => statements, true);
+      } else {
+        const next = updateTableCell(page.document, page.record.id, field.id, value);
+        const { markdown, fallback } = buildTableDocumentMarkdown(next);
+        const saved = await updateMemoRecord(db, workspaceId, current.row_table_id, {
+          expectedRevision: page.revision, contentMarkdown: markdown, contentJson: markdownToDoc(fallback),
+        }, actor, actorLabel, false, { before: statements, after: () => [], fromRowPage: true });
+        if ("error" in saved) return saved;
+      }
+    } else if (activeTable && nextTable && activeTable.revision !== null) {
       await new SharedTableStore(db).saveMemoDocument(workspaceId, id, activeTable.revision, currentTable, nextTable, statements);
     } else {
       const initialization = activeTable && nextTable
@@ -1791,4 +1887,55 @@ const parseDoc = (json: string): TiptapDoc => {
 const normalizeMemoTitle = (value: string | null | undefined) => {
   const title = value?.trim();
   return title || DEFAULT_MEMO_TITLE;
+};
+
+/**
+ * Releases unreferenced internal whiteboard snapshots (`whiteboard.excalidraw` and
+ * `whiteboard-preview.png`) while keeping active resources, retained `memo_revisions`
+ * snapshots, and any concurrent uploads started after the latest known boundary.
+ */
+const collectReleasedWhiteboardResources = async (
+  db: DatabaseAdapter,
+  memoId: string,
+  currentUpdatedAt: string,
+  currentWhiteboard: WhiteboardDocument | null,
+  nextWhiteboard: WhiteboardDocument,
+  keepsCurrentRevision: boolean,
+): Promise<ReleasedTableResource[]> => {
+  const [{ results: candidates }, { results: revisions }] = await Promise.all([
+    db.prepare(
+      `SELECT id, object_key, storage_config_id, created_at
+       FROM resources
+       WHERE memo_id = ? AND is_deleted = 0 AND filename IN (?, ?)`,
+    ).bind(memoId, WHITEBOARD_SCENE_FILENAME, WHITEBOARD_PREVIEW_FILENAME)
+      .all<ReleasedTableResource & { object_key: string; storage_config_id: string; created_at: string }>(),
+    db.prepare(
+      `SELECT content_markdown
+       FROM memo_revisions
+       WHERE memo_id = ?`,
+    ).bind(memoId).all<{ content_markdown: string }>(),
+  ]);
+  if (!candidates.length) return [];
+
+  const protectedIds = new Set<string>(listWhiteboardResourceIds(nextWhiteboard));
+  const currentIds = new Set<string>(listWhiteboardResourceIds(currentWhiteboard));
+  if (keepsCurrentRevision) {
+    for (const resourceId of currentIds) protectedIds.add(resourceId);
+  }
+  for (const revision of revisions) {
+    for (const resourceId of listWhiteboardResourceIds(parseWhiteboardDocument(revision.content_markdown))) {
+      protectedIds.add(resourceId);
+    }
+  }
+
+  let releaseCutoff = currentUpdatedAt;
+  for (const row of candidates) {
+    if (protectedIds.has(row.id) && row.created_at > releaseCutoff) {
+      releaseCutoff = row.created_at;
+    }
+  }
+
+  return candidates
+    .filter((row) => !protectedIds.has(row.id) && (row.created_at <= releaseCutoff || currentIds.has(row.id)))
+    .map((row) => ({ id: row.id, objectKey: row.object_key, storageConfigId: row.storage_config_id }));
 };

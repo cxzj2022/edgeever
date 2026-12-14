@@ -111,7 +111,12 @@ const createInstance = async (scopes = ALL_SCOPES) => {
     return { ticket, uploaded: await response.json() };
   };
   const count = (sql, ...values) => sqlite.query(sql).get(...values).count;
-  return { sqlite, resourcesDirectory, fetchApp, callTool, issue, upload, count, faults, useFaultyDb };
+  const serveApp = () => Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: (request) => fetchEdgeEverApp(request, environment, executionContext),
+  });
+  return { sqlite, resourcesDirectory, fetchApp, serveApp, callTool, issue, upload, count, faults, useFaultyDb };
 };
 
 const put = (fetchApp, ticket, body, headers = {}) => fetchApp(ticket.uploadUrl, {
@@ -373,6 +378,31 @@ describe("pending resource upload requests", () => {
     expect((await put(fetchApp, ticket, PNG)).status).toBe(401);
   });
 
+  test("rejects a pending upload when the token's workspace user is disabled before commit", async () => {
+    const { sqlite, fetchApp, issue, count } = await createInstance();
+    sqlite.query("INSERT INTO users (id, username, password_hash, display_name, is_disabled) VALUES ('usr_member', 'member', 'scrypt$x', 'Member', 0)").run();
+    sqlite.query("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ('ws_default', 'usr_member', 'owner')").run();
+    const ticket = await issue();
+    const body = pausedBody(PNG);
+    const pending = fetchApp(ticket.uploadUrl, {
+      method: "PUT",
+      headers: { ...ticket.headers, "Content-Length": String(PNG.byteLength) },
+      body: body.stream,
+      duplex: "half",
+    });
+    await Bun.sleep(20);
+    sqlite.query("UPDATE users SET is_disabled = 1 WHERE id = 'usr_member'").run();
+    body.release();
+    const response = await pending;
+    expect(response.status).toBe(401);
+    expect(count("SELECT COUNT(*) AS count FROM pending_resources WHERE state = 'uploaded'")).toBe(0);
+
+    // Re-enabling the user restores the existing token for subsequent uploads.
+    sqlite.query("UPDATE users SET is_disabled = 0 WHERE id = 'usr_member'").run();
+    const nextTicket = await issue();
+    expect((await put(fetchApp, nextTicket, PNG)).status).toBe(201);
+  });
+
   test("a lost commit response is recovered from the row and a replay returns the same resource", async () => {
     const { fetchApp, issue, count, faults, useFaultyDb } = await createInstance();
     const ticket = await issue();
@@ -514,5 +544,34 @@ describe("pending resource upload requests", () => {
     expect(tool.annotations.readOnlyHint).toBe(false);
     expect(tool.annotations.destructiveHint).toBe(false);
     expect(COMPANION_MCP_TOOLS.some((item) => item.name === "create_resource_upload_url")).toBe(false);
+  });
+
+  test("completes PUT uploads over real Bun.serve HTTP requests without throwing in releaseLock", async () => {
+    const { sqlite, serveApp, issue } = await createInstance();
+    const payload = Buffer.from("Self-hosted Bun.serve pending resource upload.\n", "utf8");
+    const ticket = await issue({
+      kind: "attachment",
+      mimeType: "text/plain",
+      byteSize: payload.byteLength,
+      filename: "repro.txt",
+    });
+    const server = serveApp();
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.port}/api/public/resource-uploads`, {
+        method: "PUT",
+        headers: { ...ticket.headers, "Content-Length": String(payload.byteLength) },
+        body: payload,
+      });
+      expect(response.status).toBe(201);
+      const uploaded = await response.json();
+      expect(uploaded.resourceId).toMatch(/^res_/);
+      expect(uploaded.state).toBe("pending");
+      expect(sqlite.query("SELECT state, byte_size FROM pending_resources WHERE id = ?").get(uploaded.resourceId)).toEqual({
+        state: "uploaded",
+        byte_size: payload.byteLength,
+      });
+    } finally {
+      server.stop(true);
+    }
   });
 });

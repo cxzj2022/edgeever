@@ -20,7 +20,7 @@ import { apiError } from "./http-errors";
 import { isCorruptedNotebookAccess, parseNotebookAccessJson, parseNotebookAccessLevel } from "./token-notebook-access";
 import type { DatabaseAdapter } from "./storage-contract";
 import type { InstanceUserRow } from "./user-routes";
-import { ensureUserWorkspace } from "./workspace-provisioning";
+import { DEFAULT_WORKSPACE_ID, ensureUserWorkspace } from "./workspace-provisioning";
 import { ensureWorkspaceExampleSeed } from "./workspace-example-seed";
 
 type SessionRow = {
@@ -53,6 +53,24 @@ const API_TOKEN_LAST_USED_UPDATE_INTERVAL_MS = 60 * 60 * 1000;
 export const MFA_RESTRICTED_SESSION_MAX_AGE_SECONDS = 30 * 60;
 const clampNumber = (value: number, min: number, max: number) =>
   Number.isNaN(value) ? min : Math.min(Math.max(value, min), max);
+
+/**
+ * Bookkeeping timestamps must never fail a request.
+ *
+ * `last_used_at` / `last_seen_at` are opportunistic writes made while
+ * authenticating. Awaiting them unguarded means a rejected write — for example
+ * D1's free-tier daily row-write limit — turns every request into a 500,
+ * including read-only calls such as `list_notebooks`. Because the timestamp
+ * never advances, the "needs touch" condition stays true, so every later call
+ * retries the same failing write and keeps failing.
+ */
+export const bestEffort = async (label: string, run: () => Promise<unknown>): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    console.warn(`EdgeEver skipped ${label}`, error);
+  }
+};
 
 export const getInstanceAuthMode = async (
   env: Bindings,
@@ -282,6 +300,35 @@ export const authenticateRequest = async (
   return authenticateSession(c, touch, options);
 };
 
+/**
+ * SQL predicate (targeting table alias `t` on `api_tokens`) requiring the
+ * token's workspace to have an enabled user. Unauthenticated / pre-bootstrap
+ * single-user setups that hold tokens on `ws_default` with no workspace
+ * memberships remain allowed only while no user account is disabled.
+ */
+export const API_TOKEN_WORKSPACE_ENABLED_SQL = `(
+  EXISTS (
+    SELECT 1
+    FROM workspace_members wm
+    INNER JOIN users u ON u.id = wm.user_id
+    WHERE wm.workspace_id = t.workspace_id
+      AND u.is_disabled = 0
+  )
+  OR (
+    t.workspace_id = '${DEFAULT_WORKSPACE_ID}'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM workspace_members wm
+      WHERE wm.workspace_id = t.workspace_id
+    )
+    AND NOT EXISTS (
+      SELECT 1
+      FROM users u
+      WHERE u.is_disabled = 1
+    )
+  )
+)`;
+
 const authenticateBearerToken = async (c: AppContext, touch: boolean): Promise<AuthContext | null> => {
   const token = getBearerToken(c);
 
@@ -296,11 +343,12 @@ const authenticateBearerToken = async (c: AppContext, touch: boolean): Promise<A
   }
 
   const row = await c.env.storage.db.prepare(
-    `SELECT id, name, token_value, scopes_json, notebook_access_json, notebook_access_level, last_used_at, expires_at, is_revoked, created_at, workspace_id
-     FROM api_tokens
-     WHERE token_hash = ?
-       AND is_revoked = 0
-       AND (expires_at IS NULL OR expires_at > ?)`
+    `SELECT t.id, t.name, t.token_value, t.scopes_json, t.notebook_access_json, t.notebook_access_level, t.last_used_at, t.expires_at, t.is_revoked, t.created_at, t.workspace_id
+     FROM api_tokens t
+     WHERE t.token_hash = ?
+       AND t.is_revoked = 0
+       AND (t.expires_at IS NULL OR t.expires_at > ?)
+       AND ${API_TOKEN_WORKSPACE_ENABLED_SQL}`
   )
     .bind(await sha256(token), isoNow())
     .first<ApiTokenRow>();
@@ -316,11 +364,13 @@ const authenticateBearerToken = async (c: AppContext, touch: boolean): Promise<A
   ) {
     const now = isoNow();
     const cutoff = new Date(Date.now() - API_TOKEN_LAST_USED_UPDATE_INTERVAL_MS).toISOString();
-    await c.env.storage.db.prepare(
-      `UPDATE api_tokens
-       SET last_used_at = ?
-       WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
-    ).bind(now, row.id, cutoff).run();
+    await bestEffort("api token last_used_at", () =>
+      c.env.storage.db.prepare(
+        `UPDATE api_tokens
+         SET last_used_at = ?
+         WHERE id = ? AND (last_used_at IS NULL OR last_used_at <= ?)`,
+      ).bind(now, row.id, cutoff).run()
+    );
   }
 
   await ensureWorkspaceExampleSeed(c.env, row.workspace_id).catch((error) => {
@@ -378,11 +428,13 @@ export const authenticateSessionToken = async (c: AppContext, token: string, tou
     && (!Number.isFinite(lastSeenAt) || lastSeenAt <= Date.now() - SESSION_LAST_SEEN_UPDATE_INTERVAL_MS)
   ) {
     const cutoff = new Date(Date.now() - SESSION_LAST_SEEN_UPDATE_INTERVAL_MS).toISOString();
-    await c.env.storage.db.prepare(
-      `UPDATE sessions
-       SET last_seen_at = ?
-       WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at <= ?)`,
-    ).bind(now, row.id, cutoff).run();
+    await bestEffort("session last_seen_at", () =>
+      c.env.storage.db.prepare(
+        `UPDATE sessions
+         SET last_seen_at = ?
+         WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at <= ?)`,
+      ).bind(now, row.id, cutoff).run()
+    );
   }
 
   const workspace = row.workspace_id && row.role

@@ -23,6 +23,8 @@ const LIST_LINE = /^[ ]{0,3}(?:[-*+]|\d{1,9}[.)])([ \t]|$)/;
 const QUOTE_LINE = /^[ ]{0,3}>/;
 const INDENTED_LINE = /^(?:[ ]{4}|\t)\S/;
 const TABLE_LINE = /^[ ]{0,3}\|/;
+const TOP_LEVEL_TABLE_LINE = /^\|/;
+const TOP_LEVEL_HEADING_LINE = /^#{1,6}(?:[ \t]|$)/;
 const REFERENCE_DEFINITION = /^[ ]{0,3}\[[^\]\n]+\]:/;
 
 type FenceState = { char: string; length: number };
@@ -39,6 +41,21 @@ const isChunkAnchor = (line: string) =>
   && !INDENTED_LINE.test(line)
   && !TABLE_LINE.test(line)
   && !REFERENCE_DEFINITION.test(line);
+
+/**
+ * A blank line is also a safe split boundary before a column-0 ATX heading,
+ * after a column-0 GFM table row (when the next block is not a container or
+ * reference definition), or between a list and a column-0 table.
+ */
+const canSplitAtBlankLine = (previous: string, next: string) =>
+  !isBlankLine(previous)
+  && !isBlankLine(next)
+  && (
+    (isChunkAnchor(previous) && isChunkAnchor(next))
+    || TOP_LEVEL_HEADING_LINE.test(next)
+    || (TOP_LEVEL_TABLE_LINE.test(previous) && (isChunkAnchor(next) || TOP_LEVEL_TABLE_LINE.test(next)))
+    || (LIST_LINE.test(previous) && TOP_LEVEL_TABLE_LINE.test(next))
+  );
 
 const lineSpans = (markdown: string): LineSpan[] => {
   const lines: LineSpan[] = [];
@@ -65,19 +82,20 @@ const paragraphChunkBoundaries = (markdown: string): ChunkBoundary[] => {
   let math = false;
   let gallery = false;
   let details = 0;
+  let tables = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]?.text ?? "";
-    const protectedRegion = Boolean(fence || math || gallery || details > 0);
+    const protectedRegion = Boolean(fence || math || gallery || details > 0 || tables > 0);
 
     if (!protectedRegion && index > 0 && isBlankLine(line)) {
       const previous = lines[index - 1]?.text ?? "";
-      if (!isBlankLine(previous) && isChunkAnchor(previous)) {
+      if (!isBlankLine(previous)) {
         let runEnd = index;
         while (runEnd + 1 < lines.length && isBlankLine(lines[runEnd + 1]?.text ?? "")) runEnd += 1;
         const next = lines[runEnd + 1]?.text ?? "";
         const omitStart = lines[index - 1]?.newline ?? -1;
-        if (isChunkAnchor(next) && omitStart >= 0) {
+        if (canSplitAtBlankLine(previous, next) && omitStart >= 0) {
           // Drop the first newline. The rest of the run stays with the next
           // piece, which keeps the same empty paragraphs as one parse.
           boundaries.push({ omitStart, resume: omitStart + 1 });
@@ -116,6 +134,9 @@ const paragraphChunkBoundaries = (markdown: string): ChunkBoundary[] => {
     const opened = line.match(/<details\b/gi)?.length ?? 0;
     const closed = line.match(/<\/details\b/gi)?.length ?? 0;
     details = Math.max(0, details + opened - closed);
+    const openedTables = line.match(/<table\b/gi)?.length ?? 0;
+    const closedTables = line.match(/<\/table\b/gi)?.length ?? 0;
+    tables = Math.max(0, tables + openedTables - closedTables);
   }
 
   return boundaries;

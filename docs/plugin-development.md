@@ -90,7 +90,7 @@ Authoritative TypeScript types live in `@edgeever/plugin-api` ([packages/plugin-
 | **`context.network`** | `network`, `network:public` | `fetch(url, init)` | `transport: "direct"` (default, CORS applies); `transport: "public"` is credential-free HTTPS port-443 `GET`/`HEAD` only |
 | **`context.schedules`** | `schedules` | `upsert`, `list`, `remove` | **Desktop only**; idempotent per `key`, runs while app is open, `missedRunPolicy`: `"run-once" \| "skip"` |
 | **`context.events`** | *(None)* | `on(event, handler)` | Subscribe to workspace, settings, and theme events (see table below) |
-| **`context.ai`** | `ai:generate` | `status`, `generate`, `transcribeResource`, `transcribeMedia` | Host owns credentials; `transcribeMedia` accepts standalone audio/video `Blob`/`File` |
+| **`context.ai`** | `ai:generate` | `status`, `generate`, `transcribeResource`, `transcribeMedia` | Host owns credentials; `status`/`generate` use the workspace default AI model, or the selected local ACP agent on Desktop when Local Agent (ACP) mode is active (serialized, one-shot, text-only, no note MCP or tool permissions, no silent fallback to built-in models on failure); `transcribeMedia` accepts standalone audio/video `Blob`/`File` |
 
 ### 3. Host-Rendered Settings (`settings` Schema) Rules
 
@@ -114,12 +114,15 @@ Authoritative TypeScript types live in `@edgeever/plugin-api` ([packages/plugin-
 | Event | Payload | Description |
 | :--- | :--- | :--- |
 | `settings.changed` | `{ key: string }` | Current plugin setting changed |
-| `note.created` / `note.updated` / `note.deleted` | `{ note }` / `{ noteId }` | Note created, updated, or deleted |
+| `note.created` | `{ note, origin?: { kind: "template", templateId: string } }` | Note created in the current client |
+| `note.updated` / `note.deleted` | `{ note }` / `{ noteId }` | Note updated or deleted |
 | `tag.changed` | `{ previousName?, name?, deleted? }` | Tag renamed or deleted |
 | `template.created` / `template.updated` / `template.deleted` | `{ template }` / `{ templateId }` | Template created, updated, or deleted |
 | `resource.created` / `resource.updated` / `resource.deleted` | `{ resource }` / `{ resourceId }` | Resource uploaded, updated, renamed, or deleted |
 | `workspace.sync-queue-changed` / `workspace.synced` | `{}` / `{ bootstrapped, changed }` | Sync queue state or completed sync cycle |
 | `theme.changed` | `{ appearance, activeThemeId, applied, tokens }` | Host light/dark mode or active extension theme changed |
+
+`note.created` includes `origin` when the current client creates a note from a template, including through `context.templates.use`. Existing handlers can continue to read `{ note }`. Plain creation, duplication, and merging leave `origin` absent. Notes that arrive through sync, including those created by external MCP or API calls, do not receive a local `note.created` event with template origin.
 
 ### 5. Standard Error Codes (`PLUGIN_API_ERROR_CODES`)
 

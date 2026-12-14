@@ -1,3 +1,4 @@
+import { compareMemoTitleOrder } from "@edgeever/shared/memo-title";
 import { materializeTableChanges } from "@/lib/table-sync";
 import { clearAiBodyDraftScope } from "./ai-body-draft-store";
 import { summarizeResources } from "@/lib/resource-summary-cache";
@@ -15,6 +16,8 @@ import {
   getInfographicSummary,
   getPosterSummary,
   getWhiteboardSummary,
+  hasWhiteboardDocumentMarker,
+  isWhiteboardInternalResourceFilename,
   getTableSummary,
   getNotebookDescendantIds,
   resolveMemoContentDoc,
@@ -290,9 +293,7 @@ export const listLocalMemos = async (scope: string, params: LocalMemoListParams)
     if (params.sort === "created-asc") return left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id);
     if (params.sort === "updated-asc") return left.updatedAt.localeCompare(right.updatedAt) || left.id.localeCompare(right.id);
     if (params.sort === "title-asc" || params.sort === "title-desc") {
-      const titleCompare = (left.title || left.excerpt).localeCompare(right.title || right.excerpt, "zh-CN");
-      if (titleCompare !== 0) return params.sort === "title-desc" ? -titleCompare : titleCompare;
-      return right.updatedAt.localeCompare(left.updatedAt);
+      return compareMemoTitleOrder(left, right, params.sort);
     }
     return right.updatedAt.localeCompare(left.updatedAt) || right.id.localeCompare(left.id);
   };
@@ -330,7 +331,8 @@ export const putLocalMemo = async (scope: string, memo: MemoDetail) => {
   await localDb.memos.put({ ...memo, scope });
 };
 
-export const isLocalMemoId = (memoId: string) => memoId.startsWith("local_");
+export const isLocalMemoId = (memoId: string) =>
+  memoId.startsWith("local_") || memoId.startsWith("memo_local_");
 
 export const createLocalMemo = async (
   scope: string,
@@ -508,9 +510,35 @@ export const putLocalMemoRevisions = async (scope: string, revisions: MemoRevisi
   await localDb.revisions.bulkPut(revisions.map((revision): LocalRevision => ({ ...revision, scope })));
 };
 
+export const getLocalResource = async (scope: string, resourceId: string): Promise<ResourceListItem | null> => {
+  const stored = await localDb.resources.get([scope, resourceId]);
+  if (!stored) return null;
+  const { scope: _scope, ...resource } = stored;
+  return resource;
+};
+
 export const listLocalResources = async (scope: string): Promise<{ resources: ResourceListItem[]; summary: ReturnType<typeof summarizeResources> }> => {
   const stored = await localDb.resources.where("scope").equals(scope).sortBy("updatedAt");
-  const resources = stored.reverse().map(({ scope: _scope, ...resource }) => resource);
+  const rawResources = stored.reverse().map(({ scope: _scope, ...resource }) => resource);
+  const candidateMemoIds = [...new Set(
+    rawResources
+      .filter((resource) => isWhiteboardInternalResourceFilename(resource.filename))
+      .map((resource) => resource.memoId),
+  )];
+  const whiteboardMemoIds = new Set<string>();
+  if (candidateMemoIds.length > 0) {
+    const memos = await localDb.memos.bulkGet(candidateMemoIds.map((id) => [scope, id]));
+    for (const memo of memos) {
+      if (memo && (memo.whiteboard || hasWhiteboardDocumentMarker(memo.contentMarkdown))) {
+        whiteboardMemoIds.add(memo.id);
+      }
+    }
+  }
+  const resources = whiteboardMemoIds.size > 0
+    ? rawResources.filter(
+      (resource) => !(isWhiteboardInternalResourceFilename(resource.filename) && whiteboardMemoIds.has(resource.memoId)),
+    )
+    : rawResources;
   return { resources, summary: summarizeResources(resources) };
 };
 

@@ -90,7 +90,7 @@ EdgeEver 支持 **客户端插件（JavaScript）** 与 **无代码主题扩展�
 | **`context.network`** | `network`, `network:public` | `fetch(url, init)` | `transport: "direct"`（默认，受 CORS 约束）；`transport: "public"` 免凭据跨域只读，仅支持 443 端口 HTTPS `GET`/`HEAD` |
 | **`context.schedules`** | `schedules` | `upsert`, `list`, `remove` | **仅桌面端**；按 `key` 幂等更新，应用开启期间运行，`missedRunPolicy`: `"run-once" \| "skip"` |
 | **`context.events`** | *(无)* | `on(event, handler)` | 订阅工作区、设置与主题事件（见事件表） |
-| **`context.ai`** | `ai:generate` | `status`, `generate`, `transcribeResource`, `transcribeMedia` | 凭据由宿主保管；`transcribeMedia` 支持直接传入独立音频/视频 `Blob`/`File` |
+| **`context.ai`** | `ai:generate` | `status`, `generate`, `transcribeResource`, `transcribeMedia` | 凭据由宿主保管；`status`/`generate` 默认调用工作区默认 AI 模型，桌面端启用「本机 Agent (ACP)」模式时自动路由至所选本机 Agent（串行、单次无状态纯文本执行，禁用笔记 MCP 与工具权限审批，失败直接报错不静默回退内置模型）；`transcribeMedia` 支持直接传入独立音频/视频 `Blob`/`File` |
 
 ### 3. 宿主托管设置（`settings` Schema）约束
 
@@ -114,12 +114,15 @@ EdgeEver 支持 **客户端插件（JavaScript）** 与 **无代码主题扩展�
 | 事件名 | Payload | 说明 |
 | :--- | :--- | :--- |
 | `settings.changed` | `{ key: string }` | 当前插件设置变更 |
-| `note.created` / `note.updated` / `note.deleted` | `{ note }` / `{ noteId }` | 笔记增改删 |
+| `note.created` | `{ note, origin?: { kind: "template", templateId: string } }` | 当前客户端新建笔记 |
+| `note.updated` / `note.deleted` | `{ note }` / `{ noteId }` | 更新或删除笔记 |
 | `tag.changed` | `{ previousName?, name?, deleted? }` | 标签重命名或删除 |
 | `template.created` / `template.updated` / `template.deleted` | `{ template }` / `{ templateId }` | 模板增改删 |
 | `resource.created` / `resource.updated` / `resource.deleted` | `{ resource }` / `{ resourceId }` | 附件增改删 |
 | `workspace.sync-queue-changed` / `workspace.synced` | `{}` / `{ bootstrapped, changed }` | 同步队列与同步完成 |
 | `theme.changed` | `{ appearance, activeThemeId, applied, tokens }` | 宿主明暗外观或激活扩展主题变更 |
+
+当前客户端从模板新建笔记时，`note.created` 会携带 `origin`，包括调用 `context.templates.use` 的情况。现有处理器可以继续读取 `{ note }`。普通新建、复制和合并时省略 `origin`。经同步拉取的笔记不会触发携带模板来源的本地 `note.created` 事件，包括由外部 MCP 或 API 调用创建的笔记。
 
 ### 6. 标准错误码（`PLUGIN_API_ERROR_CODES`）
 

@@ -10,6 +10,10 @@ import {
   Code2,
   List,
   ListTodo,
+  Bell,
+  CalendarClock,
+  Puzzle,
+  Sparkles,
   ListOrdered,
   Quote,
   SquareCode,
@@ -187,6 +191,7 @@ export const EditorToolbar = ({
   onPickExternalLink,
   onPickNoteLink,
   onPickMathFormula,
+  pluginTaskActions = [],
   externalLinkActive = false,
 }: {
   editor: Editor | null;
@@ -203,6 +208,12 @@ export const EditorToolbar = ({
   onPickExternalLink?: () => void;
   onPickNoteLink?: () => void;
   onPickMathFormula?: () => void;
+  pluginTaskActions?: Array<{
+    key: string;
+    title: string;
+    icon: "calendar-clock" | "list-todo" | "bell" | "sparkles" | "puzzle";
+    onRun: () => void;
+  }>;
   externalLinkActive?: boolean;
 }) => {
   const { t } = useTranslation();
@@ -530,6 +541,27 @@ export const EditorToolbar = ({
           >
             <ListTodo className="h-4 w-4" />
           </EditorToolbarButton>
+          {pluginTaskActions.map((action) => (
+            <EditorToolbarButton
+              key={action.key}
+              title={action.title}
+              active={isActive("taskItem")}
+              disabled={disabled || !isActive("taskItem")}
+              onClick={action.onRun}
+            >
+              {action.icon === "bell" ? (
+                <Bell className="h-4 w-4" />
+              ) : action.icon === "list-todo" ? (
+                <ListTodo className="h-4 w-4" />
+              ) : action.icon === "sparkles" ? (
+                <Sparkles className="h-4 w-4" />
+              ) : action.icon === "puzzle" ? (
+                <Puzzle className="h-4 w-4" />
+              ) : (
+                <CalendarClock className="h-4 w-4" />
+              )}
+            </EditorToolbarButton>
+          ))}
           <EditorToolbarButton
             title={`${t("editorToolbar.orderedList")} · ${t("editorToolbar.listIndentHint")}`}
             active={isActive("orderedList")}

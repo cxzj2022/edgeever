@@ -229,6 +229,8 @@ describe("public memo shares", () => {
       palette: "native",
       customCss: "",
       customColors: null,
+      codeCollapseStyle: "peek",
+      codeCollapseMinLines: 4,
     });
 
     const saved = await app.request("/api/v1/me/note-prose", {
@@ -239,6 +241,8 @@ describe("public memo shares", () => {
         lineHeight: 2,
         palette: "clay",
         customCss: "p { color: red; font-size: 40px; line-height: 3; background: url(https://evil.test/a.png); }",
+        codeCollapseStyle: "hidden",
+        codeCollapseMinLines: 8,
       }),
     }, environment);
     expect(saved.status).toBe(200);
@@ -246,6 +250,8 @@ describe("public memo shares", () => {
     expect(body.fontSize).toBe(18);
     expect(body.lineHeight).toBe(2);
     expect(body.palette).toBe("clay");
+    expect(body.codeCollapseStyle).toBe("hidden");
+    expect(body.codeCollapseMinLines).toBe(8);
     expect(body.customCss).toContain("color: red");
     expect(body.customCss).not.toContain("font-size");
     expect(body.customCss).not.toContain("line-height");
@@ -256,6 +262,8 @@ describe("public memo shares", () => {
       fontSize: 18,
       lineHeight: 2,
       palette: "clay",
+      codeCollapseStyle: "hidden",
+      codeCollapseMinLines: 8,
     });
     expect(published.share.prose.customCss).not.toContain("font-size");
     sqlite.close();
@@ -333,6 +341,33 @@ describe("public memo shares", () => {
       note_prose_font_size: null,
       note_prose_palette: null,
     });
+    sqlite.close();
+  });
+
+  test("blocks creating, updating, and serving public memo shares in demo mode", async () => {
+    const { sqlite, environment } = createDatabaseEnvironment();
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("auth", { kind: "user", actorType: "user", actorId: "usr_demo", username: "admin", displayName: null, scopes: [], workspaceId: "ws_member", role: "owner" });
+      await next();
+    });
+    registerPublicShareRoutes(app, { isDemoMode: () => true });
+    registerMemoShareRoutes(app, { isDemoMode: () => true });
+
+    const createResponse = await app.request("/api/v1/memos/memo_source/share", { method: "POST" }, environment);
+    expect(createResponse.status).toBe(403);
+    expect((await createResponse.json()).error.code).toBe("demo_mode_restricted");
+
+    const patchResponse = await app.request("/api/v1/memos/memo_source/share", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ showBranding: false }),
+    }, environment);
+    expect(patchResponse.status).toBe(403);
+    expect((await patchResponse.json()).error.code).toBe("demo_mode_restricted");
+
+    const publicResponse = await app.request(`/api/public/shares/${sourceToken}`, {}, environment);
+    expect(publicResponse.status).toBe(404);
     sqlite.close();
   });
 

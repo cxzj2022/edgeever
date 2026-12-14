@@ -10,6 +10,8 @@ test("keeps proactive AI out of primary navigation", () => {
   expect(primaryNav).toContain('t("demo.resetButton")');
   expect(primaryNav).not.toContain('label={t("companion.navTitle")}');
   expect(primaryNav).not.toContain("onClick={onOpenCompanion}");
+  expect(primaryNav).not.toContain('label={t("todoReminders.navTitle")}');
+  expect(primaryNav).toContain("pluginSnapshot.sidebarItems.map");
 });
 
 test("keeps the desktop create-note control compact with one neutral outline", () => {
@@ -48,9 +50,10 @@ test("keeps the desktop sync status bar and sidebar chrome compact and folds tem
   expect(source).not.toContain('className="mb-2 space-y-1"');
 });
 
-test("lists diagram, whiteboard, and template entries in the create menu without beta badges", () => {
+test("lists diagram, whiteboard, template, and import entries in the create menu without beta badges", () => {
   const createTypeMenu = source.split("const CreateMemoTypeItems")[1]?.split("const getSyncStatusLabel")[0];
   const diagramSection = createTypeMenu?.split('onCreateMemo("infographic")')[0];
+  const workspace = readFileSync(new URL("./WorkspaceApp.tsx", import.meta.url), "utf8");
 
   expect(createTypeMenu).toContain('onCreateMemo()');
   expect(createTypeMenu).toContain('onCreateMemo("mind-map")');
@@ -59,6 +62,9 @@ test("lists diagram, whiteboard, and template entries in the create menu without
   expect(createTypeMenu).toContain('onCreateMemo("whiteboard")');
   expect(createTypeMenu).toContain('onCreateMemo("table")');
   expect(createTypeMenu).toContain('t("templates.useTemplate")');
+  expect(createTypeMenu).toContain('t("noteImport.importNotes")');
+  expect(createTypeMenu).toContain("onSelect={onOpenImport}");
+  expect(workspace).toContain("onOpenImport={() => noteImport.open(");
   expect(diagramSection).not.toContain("DiagramBetaBadge");
   expect(createTypeMenu).not.toContain("Beta");
 });
@@ -206,5 +212,18 @@ describe("SidebarTrashShortcut", () => {
     expect(trashShortcut).toBeDefined();
     expect(trashShortcut).toContain('t("notebookPane.emptyTrash")');
     expect(trashShortcut).not.toContain("{!active && (");
+  });
+});
+
+describe("Shared-with-me sidebar visibility", () => {
+  test("hides the shared-with-me sidebar entry unless active shares exist or the shared view is open", () => {
+    const workspace = readFileSync(new URL("./WorkspaceApp.tsx", import.meta.url), "utf8");
+
+    expect(workspace).toContain('queryKey: ["shared-with-me-summary", user?.id]');
+    expect(workspace).toContain("api.getSharedWithMeSummary()");
+    expect(workspace).toContain("error instanceof ApiRequestError && error.status === 404");
+    expect(workspace).toContain("Boolean(sharedWithMeSummaryQuery.data?.hasShared) || memoView === \"shared\"");
+    expect(workspace).toContain("showSharedWithMe={showSharedWithMeEntry}");
+    expect(workspace).toContain('queryClient.invalidateQueries({ queryKey: ["shared-with-me-summary"] })');
   });
 });
