@@ -1,3 +1,4 @@
+import type { SidebarSettingsProps } from "@/components/settings/SidebarSettingsItem";
 import {
   AudioLines,
   BookOpenText,
@@ -32,6 +33,7 @@ import { cn } from "@/lib/utils";
 import type { NoteImportController } from "@/lib/note-import/controller";
 import { AuthorXSettingsLink } from "./settings/AuthorXSettingsLink";
 import { FeedbackLink } from "./settings/FeedbackLink";
+import { GitHubStarSettingsLink } from "./settings/GitHubStarSettingsLink";
 import type { StartupNotebookSettingsProps } from "./settings/StartupNotebookSettingsItem";
 import { PreferenceCard } from "./settings/PreferenceCard";
 import { SponsorSettingsLink } from "./settings/SponsorSettingsLink";
@@ -73,6 +75,7 @@ interface SettingsPaneProps {
   onClose: () => void;
   onOpenTemplates: () => void;
   onOpenAiPrompts: () => void;
+  sidebarSettings: SidebarSettingsProps;
   imageCompressionEnabled: boolean;
   onImageCompressionChange: (enabled: boolean) => void;
   shortcutSettings: ShortcutSettings;
@@ -119,6 +122,7 @@ export const SettingsPane = ({
   onClose,
   onOpenTemplates,
   onOpenAiPrompts,
+  sidebarSettings,
   imageCompressionEnabled,
   onImageCompressionChange,
   shortcutSettings,
@@ -269,6 +273,7 @@ export const SettingsPane = ({
         return (
           <div className="grid gap-6">
             <PreferenceCard
+              sidebarSettings={sidebarSettings}
               section={key}
               startupNotebook={startupNotebook}
               demoMode={demoMode}
@@ -279,6 +284,7 @@ export const SettingsPane = ({
             />
             {key === "general" ? (
               <div className="hidden divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-card lg:block">
+                <GitHubStarSettingsLink />
                 <FeedbackLink />
                 <AuthorXSettingsLink />
                 <SponsorSettingsLink />
@@ -521,6 +527,7 @@ export const SettingsPane = ({
                 })}
               </div>
               <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-card">
+                <GitHubStarSettingsLink />
                 <FeedbackLink />
                 <AuthorXSettingsLink />
                 <SponsorSettingsLink />

@@ -7,15 +7,18 @@
 ## 文档约束
 
 - **技术栈与背景**：优先参考 `README.md`。
+- **多维表格模块索引**：修改多维表格功能前先读 [多维表格架构速查索引](docs/table-architecture-map.zh-CN.md)（英文版见 `docs/table-architecture-map.md`），直达目标模块、i18n 唯一落点及对应测试，减少逐轮全仓盲搜。
 - **移动端平台边界**：Android 客户端位于 `apps/mobile`，使用 Expo / React Native 实现；iOS 客户端位于 `apps/ios`，使用 Swift / SwiftUI 原生实现。
 - **双语同步**：修改中文文档时必须同步更新对应的英文文档。修改根目录 README 时必须同步 `README.md`、`README.zh-CN.md` 以及 `docs/readme/` 下的 `README.zh-TW.md`、`README.es.md`、`README.de.md`、`README.fr.md`、`README.ja.md`、`README.pl-PL.md`、`README.ru.md`、`README.vi.md`。
-  - **内部巡检细则例外**：`docs/agent-issue-patrol.zh-CN.md`、`docs/agent-pr-review.zh-CN.md` 和 `docs/agent-patrol-schedule.zh-CN.md` 仅维护中文版，不创建英文副本。
+  - **仅维护中文版例外**：`docs/agent-issue-patrol.zh-CN.md`、`docs/agent-pr-review.zh-CN.md`、`docs/agent-refactor-patrol.zh-CN.md`、`docs/agent-patrol-schedule.zh-CN.md`（内部巡检细则）以及 `docs/china-access-acceleration.zh-CN.md`（中国大陆专属访问加速指南，含 `README.zh-CN.md` 与 `docs/deploy-cloudflare-button.zh-CN.md` 中指向该文档的大陆专属提示）仅维护简体中文版，不创建英文副本，也不向其他语言 README 同步。
 
 ## 变更风险评估
 
 - **面向所有用户修复**：修复必须进入产品代码，对后续版本的所有用户生效；不得只处理维护者本机状态。
 - **先评估后实现**：动手前说明功能价值、影响范围、最坏后果、回滚方案和未验证项；低价值但可能扰动成熟链路的需求，默认拒绝或提供低风险替代方案。
 - **核心链路从严**：安装器、自动升级、数据存储、认证及迁移的机制或配置变更按高风险处理，须验证真实的旧版到新版链路。未完成对应平台及跨版本验证时须标明风险，不得保证“不影响现有用户/自动升级”。
+- **超长文件演进**：不在功能或修复变更中顺手大拆存量超长文件；向 >1000 行的业务代码文件新增独立逻辑时优先外提为独立模块（i18n、数据、样式及测试文件除外）。
+- **本地验证按需分级**：日常 UI、布局或样式微调只跑 `bun run typecheck`、`bun run build:web` 及受影响的 `bun test`；仅改动涉及关键交互时定向跑对应的 1–2 条 Playwright 用例（`bun run test:e2e --project=chromium <spec> -g "<关键字>"`），禁止在常规小改动后拉起整批 E2E 套件。全套或跨模块 E2E 留给高风险变更、发版前或 CI；纯布局/样式微调在类型检查与构建通过后可直接交由本地开发页目视确认。
 
 ## Android 调测约束
 
@@ -24,11 +27,13 @@
 ## GitHub 协作
 
 - **回复语言**：Issue、PR 及 Review（含行内意见）遵循对方指定语言，否则使用正文或讨论的主要语言；混合或不明时默认英文，不受本地对话语言影响。
-  - **非中文 Issue / PR 中文简要说明**：查看、评审或巡检打开的非中文 Issue 或 PR 时，若尚未发过中文简要说明，单独发一条简短通俗的中文评论概括其反馈的问题/诉求或实现的功能。每个 Issue / PR 仅发一次（仅核心目标实质变化时补充），其余回复、评审意见与合并确认仍按对方语言回复。
-- **PR 评审**使用目标仓库受信任版本的规则，每轮一次性反馈。评审和验证绑定 head SHA，发布评审前复核 head。head 或影响结论的 base 变化后重新核验。
+  - **非中文 Issue / PR 中文简要说明**：查看、评审或巡检打开的非中文 Issue 或 PR 时，若尚未发过中文简要说明，单独发一条简短通俗的中文评论概括其反馈的问题/诉求或实现的功能（对 PR 同时附 1–2 句面向维护者的功能价值判断与建议）。每个 Issue / PR 仅发一次（仅核心目标或价值结论实质变化时补充），其余回复、评审意见与合并确认仍按对方语言回复。
+- **PR 评审**使用目标仓库受信任版本的规则，先评估功能价值与合入必要性（见 [变更风险评估](#变更风险评估)），再评审代码与验证，每轮一次性反馈。评审和验证绑定 head SHA，发布评审前复核 head。head 或影响结论的 base 变化后重新核验。
 - **PR 验证**记录命令或 Actions 链接、结果和缺口。合并默认不要求真机验证，专项验证须有对应证据。
-- **PR CI 自动重跑**：官方仓库的开放 PR 中，已获准运行的 GitHub 托管 job 若因临时 Runner、依赖下载或系统工具故障失败，等工作流结束后核对 head SHA 和 Actions 记录，无需另行确认即可重跑该 job。同一 PR、head SHA、工作流和 job 只重跑一次。产品断言失败或原因不明时先诊断。
-  - 记录 head SHA、run 链接和 attempt，跟进到结束。再次失败时报告日志和待处理项。
+- **PR CI 自动重跑**：官方仓库的开放 PR 中，已获准运行的 GitHub 托管 job 若因临时 Runner、依赖下载或系统工具故障失败，等工作流结束后核对 head SHA 和 Actions 记录，无需另行确认即可重跑该 job；产品断言失败或原因不明时先诊断。重跑上限按**实际触发重跑次数**计（外部 Fork PR 首次批准工作流导致的 `attempt 1 -> 2` 不计入重跑）：
+  - **已进入执行后失败**：同一 PR、head SHA、工作流和 job 仅自动重跑 1 次。
+  - **0 步未分配 Runner 取消**（`conclusion=cancelled` 且 `runner_name`、`steps` 均为空，如托管 Runner 队列超时）：允许跨巡检轮次自动重跑，每轮最多 1 次、同一 PR / head SHA / 工作流 / job 累计最多重跑 3 次。
+  - 记录 head SHA、run 链接、attempt 及已用重跑次数，跟进到结束；达上限仍失败时报告日志、未分配缺口与待处理项。
 - **PR 合并**在评审问题解决、必要验证齐备后请求确认。合并、auto-merge 和 merge queue 都须获维护者对当前 head SHA 的明确授权。合并条件变化时重新评审，执行时校验获授权的 SHA。
 - **基于 Issue 的提交**：基于 Issue 开发时，提交并推送须关联该 Issue。
 - **PR 的 CI 回归**由作者修复并验证。经核实的 `main` 无关失败归维护者，不单独阻塞合并。若分支保护仍阻塞，报告对应检查。
@@ -37,11 +42,15 @@
 
 ## 巡检共用约定
 
-- 每轮读取本文件和 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md) 或 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)；规则文件缺失或无法读取时仅报告，不凭记忆写入。定时巡检按对应细则的默认授权边界执行（调用方声明更窄范围时从严），禁止修改主工作区、关闭 Issue/PR、发布版本、执行部署、操作生产数据或安装/启动桌面新版。巡检对话用中文简短汇报，GitHub 沟通语言按 [GitHub 协作](#github-协作) 执行。
-- **巡检标签约定**：Issue 的 `awaiting-implementation` 表示维护者已批准自动实现，`awaiting-plan-confirmation` 表示因高风险改动或方案阻塞等待维护者确认（见 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md)）；PR 的 `awaiting-merge-confirmation` 表示评审通过、等待维护者合并确认（见 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)）。
+- 每轮读取本文件和 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md)、[PR 巡检细则](docs/agent-pr-review.zh-CN.md) 或 [每日重构细则](docs/agent-refactor-patrol.zh-CN.md)；规则文件缺失或无法读取时仅报告，不凭记忆写入。定时巡检按对应细则的默认授权边界执行（调用方声明更窄范围时从严），禁止修改主工作区、关闭 Issue/PR、发布版本、执行部署、操作生产数据或安装/启动桌面新版。巡检对话用中文简短汇报，GitHub 沟通语言按 [GitHub 协作](#github-协作) 执行。
+- **巡检标签约定**：Issue 的 `awaiting-implementation` 表示维护者已批准自动实现，`awaiting-plan-confirmation` 表示因高风险改动或方案阻塞等待维护者确认，`awaiting-release` 表示整条 Issue 全部诉求已合入 `main`、等待下次正式 Release 后自动关单（三者互斥，见 [Issue 巡检细则](docs/agent-issue-patrol.zh-CN.md)）；PR 的 `awaiting-plan-confirmation` 表示功能价值、方向或高风险方案待维护者拍板（不进入合并确认），`awaiting-merge-confirmation` 表示价值与代码评审均通过、等待维护者合并确认（见 [PR 巡检细则](docs/agent-pr-review.zh-CN.md)）。
 - 状态默认存于 `git rev-parse --git-common-dir` 下的 `agent-patrol/<仓库目录>/`，可由调用方指定。状态不提交，交接沿用同一目录。
 - 扫描成功才推进时间，失败项保留待重试。写入超时先查结果，状态丢失从 GitHub 历史恢复。无实质变化时只简报当前状态。
-- 各任务加独占锁，原子写入状态。巡检代码写入使用独立 `git worktree`（默认 `${XDG_CACHE_HOME:-~/.cache}/agent-patrol/<仓库目录>/worktree`，不可写时回退 `${TMPDIR:-/tmp}/agent-patrol/<仓库目录>/worktree`，可由调用方指定；禁止建在主工作区或 `.git/` 内），并共用状态目录中的 `workspace-write.lock`。主工作区未提交改动或分支切换不阻塞巡检，巡检禁止改动主工作区；仅巡检专用 worktree 遇归属不明改动、持锁失败或无法无冲突解决的推送冲突时转为只读。
+- **GitHub 写入校验**：发评论、评审或创建 Issue 优先使用 GitHub MCP 工具或 `gh issue/pr ... --body-file -`（若用 `gh api` 从 stdin 读正文必须用 `-F body=@-`，禁止 `-f body=@-`）；写入后须核对远端返回的实际 `body`（非空且非 `@-` 等字面占位符）再记入状态。
+- 各任务加独占锁，原子写入状态。巡检按用途隔离独立 `git worktree`（禁止建在主工作区或 `.git/` 内，可由调用方指定）：
+  - **写入专用 worktree**（仅 Issue 巡检与每日重构巡检用于改代码与推送）：默认 `${XDG_CACHE_HOME:-~/.cache}/agent-patrol/<仓库目录>/worktree`（不可写时回退 `${TMPDIR:-/tmp}/agent-patrol/<仓库目录>/worktree`），共用状态目录中的 `workspace-write.lock`。严禁 PR 巡检等只读验证任务使用该 worktree 或锁；仅写入 worktree 遇归属不明改动、持锁失败或无法无冲突解决的推送冲突时转为只读。
+  - **PR 本地验证 worktree**（仅 PR 巡检检出待审代码跑测试/构建）：默认 `${XDG_CACHE_HOME:-~/.cache}/agent-patrol/<仓库目录>/pr-verify-worktree`（不可写时回退 `${TMPDIR:-/tmp}/agent-patrol/<仓库目录>/pr-verify-worktree`），由 PR 巡检独占（随 `prs.lock`），验证前后（含失败或上次中断残留）须 `git reset --hard` 与 `git clean -fd` 清理构建/测试副产物并切回分离头指针，禁止留脏或写入作者代码。
+  - 主工作区未提交改动或分支切换不阻塞巡检，所有巡检均禁止改动主工作区。
 
 ## GitHub Actions 与 Release 约束及流程
 
@@ -90,5 +99,8 @@ Related Issue: #<issue-number>
 
 ## 品牌视觉规范 / Brand Identity
 
-- **品牌色**：复用现有的 UI 黑灰配色，Logo 图形色 `#07130B`。
-- 修改 Logo 后执行 `bun run prepare:brand:icons` 同步各平台资源。
+- **Logo**：以 `assets/brand/edgeever-icon.svg` 为准；修改后执行 `bun run prepare:brand:icons` 同步各平台资源。
+- **浅色炭灰基调（全端共用）**：以柔和炭灰替代纯黑，浅色模式避免纯黑文字和大面积纯黑按钮。
+- **品牌绿仅限新建笔记主按钮（全端产品 UI 严禁滥用）**：产品 UI 中，品牌绿（`--brand-green*`、`emerald-*`、`green-*`、`#16a06e` 及相近绿色）**仅允许用于“新建笔记”主按钮**，严禁在其他任何位置出现（包括子功能/工具栏的新建或添加按钮如“添加记录”、视图 Tab、激活/选中态、图标、开关、复选框、角标与装饰高亮）；其余控件与强调一律使用中性炭灰及现有中性语义色（`foreground` / `muted-foreground` / `primary` / `accent`）。仅用户数据多色标签（如表格单选字段色卡）不在此限。
+- **产品 UI（`apps/web`）**：复用 `apps/web/src/styles/globals.css` 现有中性语义色 token，不另起色系（品牌绿 token 仅限上述新建笔记主按钮）；调整色阶时同步维护 `apps/web/src/lib/ui-palette.test.mjs`。
+- **官网（`apps/site`）**：遵循 Bear 编辑风克制留白（纯白底、无边框浅灰卡片、炭灰排版、青瓷绿强调），复用 `apps/site/src/styles/global.css` 与 `brand.css`（保持 `brand-gamut.test.mjs` 通过）；叙事区可配低饱和有机色块，避免炫光渐变、粒子动效与密集描边。

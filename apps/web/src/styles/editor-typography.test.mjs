@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { MEMO_CONTENT_STYLE, NOTE_PROSE_HEADING_SCALE } from "@edgeever/shared";
+import { readGlobalsCss } from "./read-globals-css.mjs";
 
 const PRESET_THEME_FILES = [
   "minimal-emerald.css",
@@ -9,7 +10,9 @@ const PRESET_THEME_FILES = [
   "modern-mint.css",
 ];
 
-const readStyle = (relativePath) => readFileSync(new URL(relativePath, import.meta.url), "utf8");
+const readStyle = (relativePath) => (
+  relativePath === "./globals.css" ? readGlobalsCss() : readFileSync(new URL(relativePath, import.meta.url), "utf8")
+);
 
 const declarationsForSelector = (source, selectorSuffix) =>
   [...source.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -35,7 +38,10 @@ describe("editor typography contract", () => {
   });
 
   test("keeps the native editor and applies account prose instead of paper themes", () => {
-    const editorPane = readStyle("../components/EditorPane.tsx");
+    const editorPane = [
+      readStyle("../components/EditorPane.tsx"),
+      readStyle("../components/editor/EditorPaneCanvas.tsx"),
+    ].join("\n");
     const publishLayout = readStyle("./publish-layout.css");
 
     expect(editorPane).toContain('data-editor-theme="default"');
@@ -215,7 +221,10 @@ describe("editor typography contract", () => {
 
   test("shows borderless H1-H6 level indicators in the left gutter only on the active focused heading", () => {
     const globals = readStyle("./globals.css");
-    const editorPane = readStyle("../components/EditorPane.tsx");
+    const editorPane = [
+      readStyle("../components/EditorPane.tsx"),
+      readStyle("../components/editor/useEditorTiptapInstance.ts"),
+    ].join("\n");
     const publicShare = readStyle("../components/PublicSharePage.tsx");
     const phonePreview = readStyle("../components/EditorPhonePreview.tsx");
     const printAppearance = readStyle("../lib/note-print-appearance.ts");

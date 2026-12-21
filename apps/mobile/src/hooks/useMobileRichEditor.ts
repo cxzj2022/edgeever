@@ -12,14 +12,12 @@ import {
   type TiptapDoc,
 } from "@edgeever/shared/mobile-native";
 import { Alert } from "../components/LocalizedText";
-import type { LocalTiptapEditorRef } from "../components/LocalTiptapEditor";
+import type { LocalTiptapEditorRef } from "../components/local-tiptap/types";
 import {
-  applyMobileEditorUpload,
-  cancelMobileEditorUpload,
-  ensureUploadedResourcesInEditorContent,
   flushMobileEditor,
-  type UploadedEditorResource,
+  uploadAndPersistMobileEditorAssets,
 } from "../lib/mobile-editor-controller";
+import { getMobileAudioRecorderCopy } from "../lib/mobile-audio-recorder";
 import { clearMobileMemoDraft, writeMobileMemoDraft, type MobileMemoDraft } from "../lib/mobile-drafts";
 import { prepareUploadAsset } from "../lib/mobile-image-upload";
 import { localizeMissingNotebookName, useMobileLocale, getMobileCatalog, formatMobileCopy, type MobileLocale } from "../lib/mobile-locale";
@@ -35,6 +33,7 @@ import {
   MOBILE_EDITOR_AUTOSAVE_DELAY_MS,
   shouldScheduleMobileEditorAutosave,
 } from "./mobile-editor-save-chrome";
+import { useMobileAudioRecorder } from "./useMobileAudioRecorder";
 import { useMobileEditorResourceActions } from "./useMobileEditorResourceActions";
 import { useMobileEditorUploadAsset } from "./useMobileEditorUploadAsset";
 import { useMobileSelectionAi } from "./useMobileSelectionAi";
@@ -48,7 +47,7 @@ import { uploadMobileResource } from "../lib/mobile-resource-upload";
 export type MobileMemoUpdateMutation = UseMutationResult<
   MemoDetail,
   Error,
-  { memo: MemoDetail; payload: MobileMemoUpdatePayload }
+  { localOnly?: boolean; memo: MemoDetail; payload: MobileMemoUpdatePayload }
 >;
 
 export const resolveEditableMemoTitle = (title?: string | null) => {
@@ -149,6 +148,7 @@ export const useMobileRichEditor = ({
   const [error, setError] = useState<string | null>(null);
   const [resourceTarget, setResourceTarget] = useState<MobileResourceTarget | null>(null);
   const { pickUploadAssets, uploadSourcePicker } = useMobileEditorUploadAsset();
+  const { recordAudioAsset, audioRecorderModal } = useMobileAudioRecorder();
   const notebookLabel = notebooks.find((notebook) => notebook.id === notebookId)?.name ?? localizeMissingNotebookName(resolvedLocale);
   const saveChrome = getMobileEditorSaveChrome({
     dirty,
@@ -262,21 +262,28 @@ export const useMobileRichEditor = ({
     });
   };
 
-  const save = async () => {
+  const save = async (options?: { localOnly?: boolean }) => {
     const currentMemo = memoBaseRef.current;
-    if (!currentMemo || savingRef.current || !notebookIdRef.current) {
+    if (!currentMemo || !notebookIdRef.current) {
+      return null;
+    }
+    if (!options?.localOnly && savingRef.current) {
       return null;
     }
     if (!dirtyRef.current) {
       return currentMemo;
     }
     const dirtyGenerationAtStart = contentSnapshotRef.current;
-    savingRef.current = true;
-    setSaving(true);
-    setError(null);
+    const isBackgroundLocalOnly = Boolean(options?.localOnly);
+    if (!isBackgroundLocalOnly) {
+      savingRef.current = true;
+      setSaving(true);
+      setError(null);
+    }
 
     try {
       const savedMemo = await updateMutation.mutateAsync({
+        localOnly: isBackgroundLocalOnly,
         memo: currentMemo,
         payload: {
           title: titleRef.current.trim() || DEFAULT_MEMO_TITLE,
@@ -302,15 +309,19 @@ export const useMobileRichEditor = ({
       setDraftRestored(false);
       return savedMemo;
     } catch (saveError) {
-      closingRef.current = false;
-      setError(saveError instanceof Error ? saveError.message : "保存失败");
+      if (!isBackgroundLocalOnly) {
+        closingRef.current = false;
+        setError(saveError instanceof Error ? saveError.message : "保存失败");
+      }
       return null;
     } finally {
-      savingRef.current = false;
-      setSaving(false);
-      // A back/done tap during autosave is remembered and finished here.
-      if (closingRef.current && !closeInFlightRef.current) {
-        void requestCloseRef.current();
+      if (!isBackgroundLocalOnly) {
+        savingRef.current = false;
+        setSaving(false);
+        // A back/done tap during autosave is remembered and finished here.
+        if (closingRef.current && !closeInFlightRef.current) {
+          void requestCloseRef.current();
+        }
       }
     }
   };
@@ -374,6 +385,35 @@ export const useMobileRichEditor = ({
     return () => subscription.remove();
   }, [active, handleHardwareBack]);
 
+  const uploadEditorAssets = async (assets: Parameters<typeof prepareUploadAsset>[0][]) => {
+    const currentMemo = memoBaseRef.current;
+    if (!client || !currentMemo || uploadingRef.current || !assets.length) {
+      return;
+    }
+    await uploadAndPersistMobileEditorAssets({
+      assets,
+      attachmentPrefix: getMobileCatalog(resolvedLocale).mobile.common.attachmentPrefix,
+      contentJsonRef,
+      contentMarkdownRef,
+      contentSnapshotRef,
+      createImagePreviewDataUrl: createLocalImagePreviewDataUrl,
+      createUploadId: createMobileImageUploadId,
+      editorRef,
+      flushEditor,
+      markDirty: () => {
+        dirtyRef.current = true;
+        setDirty(true);
+        scheduleAutosave();
+      },
+      prepareAsset: (asset) => prepareUploadAsset(asset, imageCompressionEnabled),
+      save,
+      setError,
+      setUploading,
+      uploadResource: (uploadAsset) => uploadMobileResource(client, currentMemo.id, uploadAsset),
+      uploadingRef,
+    });
+  };
+
   const pickAndUploadImage = async () => {
     const currentMemo = memoBaseRef.current;
     if (!client || !currentMemo || uploadingRef.current) {
@@ -387,60 +427,24 @@ export const useMobileRichEditor = ({
     if (!assets.length) {
       return;
     }
+    await uploadEditorAssets(assets);
+  };
 
-    let uploadId: string | null = null;
-    const sources: string[] = [];
-    const uploadedEntries: Array<{ fallbackFilename: string; resource: UploadedEditorResource }> = [];
-    uploadingRef.current = true;
-    setUploading(true);
-    setError(null);
-    try {
-      for (const asset of assets) {
-        const isImage = asset.mimeType?.startsWith("image/") ?? false;
-        uploadId = isImage ? createMobileImageUploadId() : null;
-        if (isImage && uploadId) {
-          const previewDataUrl = await createLocalImagePreviewDataUrl(asset).catch(() => "");
-          safeDomCall(() => editorRef.current?.beginImageUpload(uploadId, previewDataUrl));
-        }
-        const uploadAsset = await prepareUploadAsset(asset, imageCompressionEnabled);
-        const { resource } = await uploadMobileResource(client, currentMemo.id, uploadAsset);
-        const fallbackFilename = uploadAsset.name || (resource.kind === "image" ? "图片" : "附件");
-        applyMobileEditorUpload(editorRef, resource, uploadId, fallbackFilename);
-        uploadedEntries.push({ fallbackFilename, resource });
-        if (resource.kind === "image") sources.push(resource.url);
-        uploadId = null;
-      }
-    } catch (uploadError) {
-      cancelMobileEditorUpload(editorRef, uploadId);
-      setError(uploadError instanceof Error ? uploadError.message : "附件上传失败");
-    } finally {
-      if (sources.length > 0) {
-        safeDomCall(() => editorRef.current?.finishImageBatch(sources));
-      }
-      if (uploadedEntries.length > 0) {
-        await flushEditor();
-        const ensured = ensureUploadedResourcesInEditorContent({
-          attachmentPrefix: getMobileCatalog(resolvedLocale).mobile.common.attachmentPrefix,
-          contentJson: contentJsonRef.current,
-          contentMarkdown: contentMarkdownRef.current,
-          resources: uploadedEntries,
-        });
-        if (ensured.changed) {
-          contentJsonRef.current = ensured.contentJson;
-          contentMarkdownRef.current = ensured.contentMarkdown;
-          contentSnapshotRef.current = JSON.stringify(ensured.contentJson);
-          safeDomCall(() => editorRef.current?.setContent(contentSnapshotRef.current));
-        }
-        dirtyRef.current = true;
-        setDirty(true);
-        scheduleAutosave();
-      }
-      uploadingRef.current = false;
-      setUploading(false);
-      if (uploadedEntries.length > 0) {
-        await save();
-      }
+  const recordAndUploadAudio = async () => {
+    const currentMemo = memoBaseRef.current;
+    if (!client || !currentMemo || uploadingRef.current) {
+      return;
     }
+    if (currentMemo.id.startsWith("local:")) {
+      const copy = getMobileAudioRecorderCopy(resolvedLocale);
+      Alert.alert(copy.syncingNoteTitle, copy.syncingNoteMessage);
+      return;
+    }
+    const asset = await recordAudioAsset();
+    if (!asset) {
+      return;
+    }
+    await uploadEditorAssets([asset]);
   };
 
   const canMutateEditorResource = useCallback(
@@ -499,27 +503,53 @@ export const useMobileRichEditor = ({
       return;
     }
     const timeout = setTimeout(() => {
-      void flushEditor().then(save);
+      void flushEditor().then(() => save());
     }, MOBILE_EDITOR_AUTOSAVE_DELAY_MS);
     return () => clearTimeout(timeout);
   }, [active, autosaveGeneration, dirty, memo, notebookId, ready, tagsText, title]);
+
+  const saveForBackgroundRef = useRef<() => void>(() => undefined);
+  saveForBackgroundRef.current = () => {
+    const currentMemo = memoBaseRef.current;
+    if (!currentMemo || uploadingRef.current || closingRef.current) {
+      return;
+    }
+    const persistLocalNow = () => {
+      const activeMemo = memoBaseRef.current;
+      if (!activeMemo || !dirtyRef.current) {
+        return;
+      }
+      void writeMobileMemoDraft({
+        memoId: activeMemo.id,
+        expectedRevision: activeMemo.revision,
+        title: titleRef.current.trim(),
+        contentMarkdown: contentMarkdownRef.current,
+        notebookId: notebookIdRef.current,
+        tagsText: tagsTextRef.current,
+        updatedAt: new Date().toISOString(),
+      }).catch(() => undefined);
+      void save({ localOnly: true });
+    };
+    // Stage 1: persist already-known native/WebView state to SQLite + outbox immediately.
+    persistLocalNow();
+    // Stage 2: short-timeout WebView flush catches keystrokes still inside the 500ms debounce window.
+    void flushMobileEditor(editorRef, flushResolverRef, 300).then(() => {
+      if (uploadingRef.current || closingRef.current) {
+        return;
+      }
+      persistLocalNow();
+    });
+  };
 
   useEffect(() => {
     if (!active) {
       return;
     }
     const subscription = AppState.addEventListener("change", (nextState: AppStateStatus) => {
-      if (
-        nextState === "active"
-        || !memoBaseRef.current
-        || !dirtyRef.current
-        || uploadingRef.current
-        || savingRef.current
-        || closingRef.current
-      ) {
+      if (nextState === "active") {
         return;
       }
-      void flushEditor().then(save);
+      saveForBackgroundRef.current();
     });
     return () => subscription.remove();
   }, [active]);
@@ -532,6 +562,7 @@ export const useMobileRichEditor = ({
 
   return {
     aiPromptsJson,
+    audioRecorderModal,
     cancelSelectionAi,
     contentMarkdown: contentMarkdownRef.current,
     deleteResource,
@@ -547,6 +578,7 @@ export const useMobileRichEditor = ({
     openResourceWithApp,
     persistDraft,
     pickAndUploadImage,
+    recordAndUploadAudio,
     ready,
     renameResource,
     requestClose,

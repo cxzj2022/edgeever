@@ -1,35 +1,67 @@
 {
-  "version": "2.55.0",
+  "version": "2.69.0",
   "changes": {
     "en-US": [
-      "Added support for merging contiguous cells (horizontally or vertically) and splitting merged cells in note tables via the toolbar and context menu, preserving structure across Markdown source mode and all clients.",
-      "Structured tables now allow setting any single text column as a row note entry: clicking a row title creates or opens a linked note in the same notebook with two-way title sync and a compact link back to the table (includes a new database migration; back up before upgrading). Thanks to @sivdead (#1051).",
-      "Clicking a long cell in a structured table now opens a floating popover to view, edit, and copy the full content without widening the column.",
-      "Added a document outline drawer to the mobile Web, Android, and iOS editors so you can browse headings and jump to sections quickly on small screens.",
-      "Widened the default H1–H6 heading size hierarchy across Web, exports, and mobile editors, and scaled table header font sizes proportionally with the body text size setting.",
-      "Added sidebar, notification, editor action, and task query APIs to the plugin platform and moved built-in Todos to the official Tasks plugin (edgeever-tasks v0.7.0) in the Plugin Marketplace; install it from the marketplace if you use Todos.",
-      "The \"Shared with me\" sidebar entry now appears only when notes have actually been shared with you.",
-      "Fixed table column sizing on mobile Web, Android, and iOS so multi-column tables no longer collapse into overly narrow single-word columns."
+      "Add sidebar customization on Web and Desktop to reorder or toggle navigation entries and quick tools, with one-click reset to defaults. Thanks to @bhwa233 (#1171).",
+      "Extend structured table quick search (Ctrl/Cmd + F) in the current view with continuous pinyin matching, hidden-column and attachment-name search, and match highlighting. Thanks to @bhwa233 (#1131).",
+      "Add in-editor audio recording on Android to record and upload voice attachments directly inside notes.",
+      "Remember and prefill the last logged-in instance URL on the Android login screen after sign-out or session expiry.",
+      "Fix Android WeChat article clipping getting stuck on Creating with an unresponsive back button when rehosting multiple images.",
+      "Fix iOS Dark Mode contrast for the Done button, vector toolbar icon rendering, and the image source picker sheet layout.",
+      "Replace the built-in Workbench sidebar entry with a new workspace panel presentation in the plugin API for custom dashboards and full-width workspace views, resolving the unresponsive Workbench entry.",
+      "Allow themes to customize the color of the New Memo button via the theme API.",
+      "Skip files with invalid frontmatter during Markdown/Obsidian import and report them in the summary instead of aborting the entire import.",
+      "Fix HTTP 500 errors when creating or importing a notebook named inbox due to a reserved slug collision.",
+      "Expose open_table_row_memo and return rowMemoId from get_table_records in MCP and the built-in AI assistant for direct table row note access.",
+      "Improve note attachment reading guidance for the built-in AI assistant and ACP agents, and honor forwarded HTTPS protocols when generating resource transfer URLs behind reverse proxies.",
+      "Fix HTTP 500 errors during resumable multipart uploads on the S3 storage backend under self-hosted Bun runtimes.",
+      "Allow template creation requests from sync clients to pass a null description instead of failing with HTTP 400. Thanks to @he-can (#1183)."
     ],
     "zh-CN": [
-      "正文表格支持选中连续单元格合并（横向/纵向）以及拆分已合并单元格，可通过工具栏或右键菜单操作，并在 Markdown 源码模式与跨端渲染中保留表格结构。",
-      "多维表格支持将任意单个文本列设为笔记入口，点击行标题即可在同笔记本创建或打开关联行笔记，支持标题双向同步与紧凑表格返链（本次包含新数据库迁移，升级前建议先备份）。感谢 @sivdead（#1051）。",
-      "多维表格长文本单元格点击后可通过悬浮浮层展开查看、编辑与一键复制，无需拉宽列宽。",
-      "移动端 Web、Android 与 iOS 编辑器新增文档大纲抽屉，可在小屏设备上快速浏览标题结构并跳转至对应章节。",
-      "优化 Web、导出与移动端默认 H1–H6 标题字号层级，并使表格表头字号随正文字号设置等比缩放。",
-      "插件系统新增侧边栏面板、通知、编辑器动作与任务查询 API，同时移除内置待办功能并迁移至官方插件市场中的「任务管理」插件（edgeever-tasks v0.7.0）；使用待办的用户请前往插件市场安装该插件。",
-      "「与我共享」侧边栏入口仅在实际存在共享给我的笔记时显示，减少无共享场景下的侧边栏干扰。",
-      "修复移动端 Web、Android 与 iOS 正文多列表格列宽被过度挤压为单字宽列的问题。"
+      "Web 与桌面端支持自定义侧边栏导航入口和快捷工具栏的显示顺序与显隐，并支持随时恢复默认配置。感谢 @bhwa233（#1171）。",
+      "多维表格支持当前视图内快捷搜索（Ctrl/Cmd + F），支持连续拼音与首字母匹配、隐藏列与附件名检索及结果高亮。感谢 @bhwa233（#1131）。",
+      "Android 端笔记编辑器新增内置录音功能，支持直接录制音频并上传为笔记附件。",
+      "Android 端登录页自动记住并预填上次登录的实例地址，退出登录或会话失效后无需重复输入。",
+      "修复 Android 端剪藏含多张图片的微信公众号文章时持续停留在「正在创建」且返回键无响应的问题。",
+      "修复 iOS 端深色模式下的完成按钮对比度、顶部工具栏矢量图标渲染以及插入图片操作弹窗的显示问题。",
+      "移除内置「工作台」入口，改为在插件面板 API 中新增 workspace 工作区面板呈现模式，方便通过插件定制仪表盘与工作区页面，并同步解决原工作台入口点击无响应问题。",
+      "主题 API 支持自定义左上角「新建笔记」按钮的颜色，满足个性化主题配色需求。",
+      "Markdown / Obsidian 导入遇到 Frontmatter 无法解析的文件时改为跳过并汇总提示，不再中断整批导入。",
+      "修复创建或导入名为 inbox 的笔记本时因 slug 冲突返回 HTTP 500 的问题。",
+      "MCP 与内置 AI 助手新增 open_table_row_memo 工具，并在 get_table_records 结果中返回 rowMemoId，支持直接访问与编辑多维表格行笔记。",
+      "完善内置 AI 助手与 ACP Agent 读取笔记附件的指引与传输链接生成，并修复反向代理 HTTPS 环境下附件下载链接未沿用转发协议的问题。",
+      "修复自托管 Bun 环境下启用 S3 对象存储时，分片上传接口因传入 Web ReadableStream 返回 HTTP 500 的问题。",
+      "修复同步客户端创建未填写描述的笔记模板时，服务端因拒绝 null 描述字段返回 HTTP 400 的问题。感谢 @he-can（#1183）。"
     ],
     "ja": [
-      "ノート内テーブルで連続するセルの結合（横・縦）および結合セルの分割に対応し、ツールバーや右クリックメニューから操作でき、Markdown ソースモードや各プラットフォーム間で構造を保持します。",
-      "構造化テーブルで任意のテキスト列をノート入口として設定でき、行タイトルをクリックすると同じノートブック内に関連ノートを作成・開けるようになりました（双方向のタイトル同期と元テーブルへのリンクに対応。新しいデータベースマイグレーションが含まれます）。@sivdead（#1051）に感謝します。",
-      "構造化テーブルの長いセルをクリックすると、列幅を広げずに全文の閲覧・編集・コピーができるフローティングポップオーバーを表示するようにしました。",
-      "モバイル Web・Android・iOS エディタにドキュメントアウトラインドロワーを追加し、小さな画面でも見出し構造の確認やセクションへのジャンプが素早くできるようになりました。",
-      "Web・エクスポート・モバイルのデフォルト H1〜H6 見出しサイズ階層を見直し、テーブル見出しの文字サイズも本文サイズ設定に連動して拡大縮小するようにしました。",
-      "プラグインプラットフォームにサイドバー・通知・エディタアクション・タスク取得 API を追加し、組み込みの ToDo 機能を公式プラグインマーケットプレイスの Tasks プラグイン（edgeever-tasks v0.7.0）へ移行しました。ToDo をご利用の場合はマーケットプレイスからインストールしてください。",
-      "「共有されたノート」サイドバー項目は、実際に共有されたノートがある場合のみ表示されるようにしました。",
-      "モバイル Web・Android・iOS で複数列のテーブルが 1 語幅の極端に狭い列に潰れてしまう問題を修正しました。"
+      "Webおよびデスクトップ版で、サイドバーのナビゲーション項目とクイックツールの並び替え・表示切替およびデフォルト復元に対応しました。@bhwa233 さんありがとうございます（#1171）。",
+      "多次元テーブルの現在ビュー内クイック検索（Ctrl/Cmd + F）を拡張し、ピンイン連続一致、非表示列・添付ファイル名検索、および一致箇所のハイライトに対応しました。@bhwa233 さんありがとうございます（#1131）。",
+      "Android版のノートエディターに録音機能を追加し、音声を直接録音して添付ファイルとしてアップロードできるようになりました。",
+      "Android版のログイン画面で前回ログインしたインスタンスURLを記憶・自動入力し、サインアウトやセッション切れ後の再入力を省けるようにしました。",
+      "Android版で複数画像を含む記事をクリップした際、「作成中」のまま進まず戻るボタンが反応しなくなる不具合を修正しました。",
+      "iOS版のダークモードにおける「完了」ボタンのコントラスト、ツールバーのベクターアイコン表示、および画像選択シートのレイアウト不具合を修正しました。",
+      "組み込みのワークベンチ項目を廃止し、プラグインAPIにworkspaceパネル表示モードを追加してカスタムダッシュボードを構築できるようにしました。あわせて従来のワークベンチ項目が反応しない問題を解消しました。",
+      "テーマAPIで「新規ノート」ボタンの色をカスタマイズできるようになりました。",
+      "Markdown / Obsidianのインポート時にFrontmatterの解析に失敗したファイルをスキップして結果に一覧表示し、全体のインポートを中断しないようにしました。",
+      "inboxという名前のノートブックを作成またはインポートする際にスラッグ競合でHTTP 500エラーになる不具合を修正しました。",
+      "MCPおよび内蔵AIアシスタントにopen_table_row_memoを追加し、get_table_recordsでrowMemoIdを返すようにしてテーブル行ノートへ直接アクセスできるようにしました。",
+      "内蔵AIアシスタントおよびACPエージェントによるノート添付ファイル読み取りの案内を改善し、リバースプロキシ配下でHTTPS転送プロトコルが添付ダウンロードURLに正しく反映されるように修正しました。",
+      "セルフホストのBun環境でS3ストレージバックエンド使用時に、マルチパートアップロードがHTTP 500エラーになる不具合を修正しました。",
+      "同期クライアントから説明がnullのテンプレートを作成した際にHTTP 400エラーになる不具合を修正しました。@he-can さんありがとうございます（#1183）。"
+    ]
+  },
+  "appStoreChanges": {
+    "en-US": [
+      "Fix Dark Mode contrast for the Done button, vector toolbar icon rendering, and the image source picker sheet layout.",
+      "Improve sync and server compatibility, including template sync and attachment transfer reliability."
+    ],
+    "zh-CN": [
+      "修复深色模式下的完成按钮对比度、顶部工具栏矢量图标渲染以及插入图片操作弹窗的显示问题。",
+      "提升同步与服务端兼容性，修复模板同步与附件传输场景下的请求失败问题。"
+    ],
+    "ja": [
+      "ダークモードにおける「完了」ボタンのコントラスト、ツールバーのベクターアイコン表示、および画像選択シートのレイアウト不具合を修正しました。",
+      "同期およびサーバー互換性を改善し、テンプレート同期や添付ファイル転送時のエラーを修正しました。"
     ]
   }
 }

@@ -14,6 +14,9 @@ import {
 } from "./mathematics-markdown";
 import { projectNativeUnknownContentForMarkdown } from "./mobile-content-compatibility";
 import { PLUGIN_EMBED_NODE_TYPE } from "./plugin-embed";
+import { VIDEO_EMBED_NODE_TYPE } from "./video-embed";
+import { EMBEDDED_CANVAS_NODE_TYPE } from "./embedded-canvas";
+import { BOOKMARK_CARD_NODE_TYPE } from "./bookmark-card";
 import { NEW_IMAGE_WIDTH_PERCENT, parseImageWidth } from "./image-display";
 import { IMAGE_GALLERY_NODE_TYPE, groupConsecutiveImagesIntoGalleries, normalizeImageGalleries, prepareImageListsForMarkdown } from "./image-gallery";
 import { EMPTY_EXTERNAL_LINK_NODE_TYPE } from "./empty-external-link";
@@ -23,6 +26,20 @@ import { createEdgeEverMarked } from "./markdown-options";
 
 export { PluginEmbed, PLUGIN_EMBED_NODE_TYPE, pluginEmbedToMarkdown, normalizePluginEmbedAttributes } from "./plugin-embed";
 export type { PluginEmbedAttributes } from "./plugin-embed";
+
+export {
+  VideoEmbed,
+  VIDEO_EMBED_NODE_TYPE,
+  VIDEO_EMBED_MARKDOWN_MARKER,
+  VIDEO_EMBED_PROVIDERS,
+  VIDEO_EMBED_ALLOWED_IFRAME_HOSTS,
+  parseExternalVideoUrl,
+  isBilibiliShortVideoUrl,
+  isAllowedVideoEmbedIframeSrc,
+  normalizeVideoEmbedAttributes,
+  videoEmbedToMarkdown,
+} from "./video-embed";
+export type { ParsedExternalVideo, VideoEmbedAttributes, VideoEmbedProvider } from "./video-embed";
 
 export {
   BLOCK_MATH_NODE_TYPE,
@@ -56,6 +73,33 @@ export {
   upgradeStandaloneFileLinks,
 } from "./file-attachment";
 export type { FileDisplayMode } from "./file-attachment";
+
+export {
+  EmbeddedCanvas,
+  EMBEDDED_CANVAS_NODE_TYPE,
+  EMBEDDED_CANVAS_KINDS,
+  EMBEDDED_CANVAS_SCENE_FILENAME,
+  EMBEDDED_CANVAS_PREVIEW_FILENAME,
+  isEmbeddedCanvasKind,
+  isEmbeddedCanvasInternalResourceFilename,
+  defaultEmbeddedCanvasLabel,
+  resolveEmbeddedCanvasPreviewSrc,
+  normalizeEmbeddedCanvasAttributes,
+  embeddedCanvasFallbackMarkdown,
+  listEmbeddedCanvasNodes,
+  listEmbeddedCanvasResourceIds,
+} from "./embedded-canvas";
+export type { EmbeddedCanvasAttributes, EmbeddedCanvasKind } from "./embedded-canvas";
+
+export {
+  BookmarkCard,
+  BOOKMARK_CARD_NODE_TYPE,
+  BOOKMARK_CARD_MARKDOWN_MARKER,
+  parseExternalBookmarkUrl,
+  normalizeBookmarkCardAttributes,
+  bookmarkCardToMarkdown,
+} from "./bookmark-card";
+export type { BookmarkCardAttributes, BookmarkLinkPreview } from "./bookmark-card";
 
 export type TiptapTextNode = {
   type: "text";
@@ -232,6 +276,9 @@ export const resolveMemoContentDoc = (
     docContainsNodeType(currentDoc, IMAGE_GALLERY_NODE_TYPE) ||
     docContainsNodeType(currentDoc, MERGE_DIVIDER_NODE_TYPE) ||
     docContainsNodeType(currentDoc, PLUGIN_EMBED_NODE_TYPE) ||
+    docContainsNodeType(currentDoc, VIDEO_EMBED_NODE_TYPE) ||
+    docContainsNodeType(currentDoc, EMBEDDED_CANVAS_NODE_TYPE) ||
+    docContainsNodeType(currentDoc, BOOKMARK_CARD_NODE_TYPE) ||
     docContainsNodeType(currentDoc, BLOCK_MATH_NODE_TYPE) ||
     docContainsNodeType(currentDoc, INLINE_MATH_NODE_TYPE)
     || docContainsNodeType(currentDoc, PDF_ATTACHMENT_NODE_TYPE)
@@ -255,6 +302,8 @@ export const resolveMemoContentDoc = (
   return docContainsNodeType(markdownDoc, "table")
     || docContainsNodeType(markdownDoc, "taskList")
     || docContainsNodeType(markdownDoc, MERGE_DIVIDER_NODE_TYPE)
+    || docContainsNodeType(markdownDoc, VIDEO_EMBED_NODE_TYPE)
+    || docContainsNodeType(markdownDoc, BOOKMARK_CARD_NODE_TYPE)
     || docContainsNodeType(markdownDoc, BLOCK_MATH_NODE_TYPE)
     || docContainsNodeType(markdownDoc, INLINE_MATH_NODE_TYPE)
     || docContainsNodeType(markdownDoc, EMPTY_EXTERNAL_LINK_NODE_TYPE)
@@ -338,6 +387,30 @@ export const docToText = (doc: unknown): string => {
       if (label) pieces.push(label);
     }
 
+    if (current.type === VIDEO_EMBED_NODE_TYPE || current.type === BOOKMARK_CARD_NODE_TYPE) {
+      const label = getStringAttr(current.attrs, "title")
+        || getStringAttr(current.attrs, "resolvedUrl")
+        || getStringAttr(current.attrs, "url");
+      if (label) pieces.push(label);
+    }
+
+    if (current.type === BOOKMARK_CARD_NODE_TYPE) {
+      const title = getStringAttr(current.attrs, "title") || getStringAttr(current.attrs, "url");
+      const description = getStringAttr(current.attrs, "description");
+      if (title) pieces.push(title);
+      if (description) pieces.push(description);
+    }
+
+    if (current.type === EMBEDDED_CANVAS_NODE_TYPE) {
+      const title = getStringAttr(current.attrs, "title");
+      if (title) pieces.push(title);
+      if (Array.isArray(current.attrs?.texts)) {
+        for (const entry of current.attrs.texts) {
+          if (typeof entry === "string" && entry.trim()) pieces.push(entry.trim());
+        }
+      }
+    }
+
     if (current.type === BLOCK_MATH_NODE_TYPE || current.type === INLINE_MATH_NODE_TYPE) {
       const latex = getStringAttr(current.attrs, "latex");
       if (latex) {
@@ -394,6 +467,30 @@ export const countMemoCharacters = (doc: unknown): number => {
     if (current.type === PDF_ATTACHMENT_NODE_TYPE || current.type === FILE_ATTACHMENT_NODE_TYPE) {
       const label = getStringAttr(current.attrs, "label");
       if (label) pieces.push(label);
+    }
+
+    if (current.type === VIDEO_EMBED_NODE_TYPE || current.type === BOOKMARK_CARD_NODE_TYPE) {
+      const label = getStringAttr(current.attrs, "title")
+        || getStringAttr(current.attrs, "resolvedUrl")
+        || getStringAttr(current.attrs, "url");
+      if (label) pieces.push(label);
+    }
+
+    if (current.type === BOOKMARK_CARD_NODE_TYPE) {
+      const title = getStringAttr(current.attrs, "title") || getStringAttr(current.attrs, "url");
+      const description = getStringAttr(current.attrs, "description");
+      if (title) pieces.push(title);
+      if (description) pieces.push(description);
+    }
+
+    if (current.type === EMBEDDED_CANVAS_NODE_TYPE) {
+      const title = getStringAttr(current.attrs, "title");
+      if (title) pieces.push(title);
+      if (Array.isArray(current.attrs?.texts)) {
+        for (const entry of current.attrs.texts) {
+          if (typeof entry === "string" && entry.trim()) pieces.push(entry.trim());
+        }
+      }
     }
 
     if (Array.isArray(current.content)) {

@@ -2,6 +2,12 @@ import { z } from "zod";
 import { isAiTextAttachment, type AiAttachmentMediaType } from "./ai-assistant";
 import { aiGatewayExtractedFailureMessage } from "./ai-generation";
 import { localeEnglishNames, matchSupportedLocale } from "./i18n/locales";
+export {
+  extractVisualToolOutput,
+  VISUAL_OUTPUT_TOOL_NAMES,
+  type VisualToolImageMimeType,
+  type VisualToolOutput,
+} from "./tool-visual-output";
 
 export const COMPANION_MATH_FORMAT_INSTRUCTION = String.raw`In user-facing replies, write inline LaTeX as \(...\) and display LaTeX as $$...$$ on separate lines. Write monetary amounts with ordinary dollar signs, such as $5 and $10. Do not use $...$ for inline math. Preserve quoted source text and note content exactly when the task requires it.`;
 
@@ -202,6 +208,7 @@ export type CompanionPreparedTurn = {
   tools: CompanionToolDefinition[];
   maxSteps: number;
   maxOutputTokens: number;
+  requestHeaders?: Record<string, string>;
 };
 export type CompanionToolExecuteResult = {
   result: unknown;
@@ -297,6 +304,7 @@ export type CompanionPreparedDiscovery = {
   instructions: string;
   prompt: string;
   maxOutputTokens: number;
+  requestHeaders?: Record<string, string>;
 };
 export type CompanionDiscoveryItem = {
   id: string; kind: "insight" | "merge" | "append" | "move" | "tag"; title: string; body: string;

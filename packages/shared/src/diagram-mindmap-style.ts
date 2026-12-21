@@ -1,4 +1,4 @@
-import type { DiagramStructure, DiagramTheme } from "./diagram";
+import { isValidMindMapImageDisplaySize, MIND_MAP_IMAGE_DISPLAY_MAX, type DiagramStructure, type DiagramTheme } from "./diagram";
 import { buildDiagramBranchTints, diagramThemeUsesBranchColors } from "./diagram-palette";
 import { visualTextUnits } from "./diagram-node-presentation";
 
@@ -30,10 +30,29 @@ export type MindMapIndexedNode = { id: string; parentId?: string; x?: number; y?
 export const MIND_MAP_CONNECTOR_NAME = "edgeever-mindmap";
 export const MIND_MAP_HORIZONTAL_GAP = 72;
 export const MIND_MAP_VERTICAL_GAP = 20;
+export const MIND_MAP_IMAGE_MAX_WIDTH = 148;
+export const MIND_MAP_IMAGE_MAX_HEIGHT = 112;
+export const MIND_MAP_IMAGE_DEFAULT_WIDTH = 120;
+export const MIND_MAP_IMAGE_DEFAULT_HEIGHT = 80;
+export const MIND_MAP_IMAGE_GAP = 6;
 export const MIND_MAP_LABEL_FONT =
   'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
 export const MIND_MAP_EDGE_LABEL_FONT_SIZE = 10;
 export const MIND_MAP_EDGE_LABEL_LINE_HEIGHT = 14;
+
+export type MindMapNodeImage = {
+  imageResourceId?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  imageDisplaySize?: number;
+};
+
+export type MindMapImageRect = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
 
 export const MIND_MAP_TOPIC_MARKUP = [
   { tagName: "rect", selector: "body" },
@@ -99,7 +118,7 @@ export const mindMapTopicForm = (structure?: DiagramStructure, role: MindMapRole
   return "rounded";
 };
 
-export const mindMapTopicMarkup = (structure?: DiagramStructure, role: MindMapRole = "primary") => {
+export const mindMapTopicMarkup = (structure?: DiagramStructure, role: MindMapRole = "primary", hasImage = false) => {
   const form = mindMapTopicForm(structure, role);
   const body = form === "ellipse" || form === "circle"
     ? { tagName: "ellipse", selector: "body" }
@@ -108,7 +127,9 @@ export const mindMapTopicMarkup = (structure?: DiagramStructure, role: MindMapRo
       : form === "cloud"
         ? { tagName: "path", selector: "body" }
         : { tagName: "rect", selector: "body" };
-  return [body, { tagName: "path", selector: "underline" }, { tagName: "text", selector: "label" }];
+  return hasImage
+    ? [body, { tagName: "path", selector: "underline" }, { tagName: "image", selector: "nodeImage" }, { tagName: "text", selector: "label" }]
+    : [body, { tagName: "path", selector: "underline" }, { tagName: "text", selector: "label" }];
 };
 
 export const MIND_MAP_BRANCH_TINTS: Record<MindMapAppearance, MindMapBranchTint[]> = {
@@ -198,11 +219,87 @@ export const mindMapBranchTint = (
   return tints[index % tints.length];
 };
 
-export const mindMapNodeSize = (label: string, role: MindMapRole = "primary", structure?: DiagramStructure) => {
+const validNaturalEdge = (edge: unknown): edge is number =>
+  typeof edge === "number" && Number.isFinite(edge) && edge >= 1 && edge <= 16384;
+
+export const mindMapImageNaturalSize = (image?: MindMapNodeImage) =>
+  validNaturalEdge(image?.imageWidth) && validNaturalEdge(image?.imageHeight)
+    ? { width: image.imageWidth, height: image.imageHeight }
+    : null;
+
+export const initialMindMapImageDisplaySize = (image: MindMapNodeImage): number | undefined => {
+  const natural = mindMapImageNaturalSize(image);
+  if (!natural) return undefined;
+  const scale = Math.min(1, 208 / natural.width, 144 / natural.height);
+  return Math.max(1, Math.floor(Math.max(natural.width, natural.height) * scale));
+};
+
+export const sizedMindMapImageBox = (natural: { width: number; height: number }, longestEdge: number) => {
+  const scale = longestEdge / Math.max(natural.width, natural.height);
+  return { width: natural.width * scale, height: natural.height * scale };
+};
+
+// Project pointer motion onto the original image diagonal, in graph units.
+export const resizedMindMapImageDisplaySize = (
+  natural: { width: number; height: number },
+  initial: number,
+  dx: number,
+  dy: number,
+): number => {
+  const aspect = sizedMindMapImageBox(natural, 1);
+  const delta = (dx * aspect.width + dy * aspect.height)
+    / (aspect.width ** 2 + aspect.height ** 2);
+  return Math.min(MIND_MAP_IMAGE_DISPLAY_MAX, Math.max(Math.min(initial, 32), Math.round(initial + delta)));
+};
+
+export const mindMapNodeImageBox = (image?: MindMapNodeImage): { width: number; height: number } | null => {
+  if (!image?.imageResourceId) return null;
+  const natural = mindMapImageNaturalSize(image);
+  if (natural && isValidMindMapImageDisplaySize(image.imageDisplaySize)) {
+    return sizedMindMapImageBox(natural, image.imageDisplaySize);
+  }
+  const rawW = image.imageWidth;
+  const rawH = image.imageHeight;
+  if (
+    typeof rawW === "number" && Number.isFinite(rawW) && rawW > 0
+    && typeof rawH === "number" && Number.isFinite(rawH) && rawH > 0
+  ) {
+    const scale = Math.min(1, MIND_MAP_IMAGE_MAX_WIDTH / rawW, MIND_MAP_IMAGE_MAX_HEIGHT / rawH);
+    return {
+      width: Math.max(16, Math.round(rawW * scale)),
+      height: Math.max(16, Math.round(rawH * scale)),
+    };
+  }
+  return { width: MIND_MAP_IMAGE_DEFAULT_WIDTH, height: MIND_MAP_IMAGE_DEFAULT_HEIGHT };
+};
+
+export const mindMapNodeSize = (
+  label: string,
+  role: MindMapRole = "primary",
+  structure?: DiagramStructure,
+  image?: MindMapNodeImage,
+) => {
   const isRoot = role === "root";
   const underline = mindMapUsesUnderline(role, structure);
   const form = mindMapTopicForm(structure, role);
+  const imageBox = mindMapNodeImageBox(image);
   const padX = isRoot ? 36 : underline ? 22 : form === "diamond" || form === "hexagon" || form === "circle" ? 36 : 28;
+  if (imageBox) {
+    const hasText = label.trim().length > 0;
+    const minWidth = hasText
+      ? (isRoot ? 124 : underline ? 88 : form === "circle" ? 108 : 96)
+      : (isRoot ? 80 : 64);
+    const width = Math.max(
+      hasText
+        ? Math.min(isRoot ? 180 : form === "circle" ? 132 : 168, Math.max(minWidth, visualTextUnits(label) * 13 + padX))
+        : minWidth,
+      imageBox.width + padX,
+    );
+    const padTop = isRoot ? 10 : underline ? 6 : 8;
+    const padBottom = isRoot ? 10 : underline ? 8 : 8;
+    const height = padTop + imageBox.height + (hasText ? MIND_MAP_IMAGE_GAP + (isRoot ? 20 : 18) : 0) + padBottom;
+    return { width, height };
+  }
   const width = Math.round(Math.min(
     isRoot ? 180 : form === "circle" ? 132 : 168,
     Math.max(isRoot ? 124 : underline ? 88 : form === "circle" ? 108 : 96, visualTextUnits(label) * 13 + padX),
@@ -215,11 +312,41 @@ export const compactMindMapNodeSize = (label: string, isRoot: boolean) => (
   mindMapNodeSize(label, isRoot ? "root" : "primary")
 );
 
-export const mindMapNodePresentation = (label: string, role: MindMapRole, structure?: DiagramStructure) => {
-  const size = mindMapNodeSize(label, role, structure);
+export const mindMapNodePresentation = (
+  label: string,
+  role: MindMapRole,
+  structure?: DiagramStructure,
+  image?: MindMapNodeImage,
+) => {
+  const size = mindMapNodeSize(label, role, structure, image);
   const underline = mindMapUsesUnderline(role, structure);
   const lineHeight = role === "root" ? 20 : 18;
-  const padX = role === "root" ? 36 : underline ? 22 : 28;
+  const form = mindMapTopicForm(structure, role);
+  const padX = role === "root" ? 36 : underline ? 22 : form === "diamond" || form === "hexagon" || form === "circle" ? 36 : 28;
+  const imageBox = mindMapNodeImageBox(image);
+  if (imageBox) {
+    const hasText = label.trim().length > 0;
+    const lines = hasText ? wrapVisualText(label, Math.max(4, (size.width - padX) / 13)) : [];
+    const padTop = role === "root" ? 10 : underline ? 6 : 8;
+    const padBottom = role === "root" ? 10 : underline ? 8 : 8;
+    const textHeight = lines.length * lineHeight;
+    const height = padTop + imageBox.height + (hasText ? MIND_MAP_IMAGE_GAP + textHeight : 0) + padBottom;
+    const imageRect: MindMapImageRect = {
+      x: Math.round((size.width - imageBox.width) / 2),
+      y: padTop,
+      width: imageBox.width,
+      height: imageBox.height,
+    };
+    const labelOffsetY = hasText ? Math.round(padTop + imageBox.height + MIND_MAP_IMAGE_GAP + textHeight / 2) : Math.round(height / 2);
+    return {
+      width: size.width,
+      height,
+      text: lines.join("\n"),
+      fontSize: role === "root" ? 15 : role === "primary" ? 14 : 13,
+      imageRect,
+      labelOffsetY,
+    };
+  }
   const lines = wrapVisualText(label, Math.max(4, (size.width - padX) / 13));
   return {
     ...size,
@@ -272,6 +399,9 @@ export const mindMapNodeVisual = (
     structure?: DiagramStructure;
     width?: number;
     height?: number;
+    imageRect?: MindMapImageRect;
+    imageHref?: string;
+    labelOffsetY?: number;
   } = {},
 ) => {
   const underline = options.underline ?? mindMapUsesUnderline(role, options.structure);
@@ -279,6 +409,20 @@ export const mindMapNodeVisual = (
   const height = options.height ?? (role === "root" ? 46 : underline ? 32 : 36);
   const tint = options.tint;
   const form = mindMapTopicForm(options.structure, role);
+  const hasImage = Boolean(options.imageRect && options.imageHref);
+  const nodeImage = hasImage && options.imageRect && options.imageHref
+    ? {
+        href: options.imageHref,
+        xlinkHref: options.imageHref,
+        x: options.imageRect.x,
+        y: options.imageRect.y,
+        width: options.imageRect.width,
+        height: options.imageRect.height,
+        preserveAspectRatio: "xMidYMid meet",
+        "data-mind-map-image": "true",
+        style: { cursor: "zoom-in" },
+      }
+    : undefined;
   if (underline) {
     const color = tint?.edge ?? palette.mindMapEdge;
     return {
@@ -296,9 +440,9 @@ export const mindMapNodeVisual = (
         fontFamily: MIND_MAP_LABEL_FONT,
         lineHeight: 18,
         refX: "50%",
-        refY: height - 6,
+        refY: hasImage ? (options.labelOffsetY ?? height - 6) : height - 6,
         textAnchor: "middle" as const,
-        textVerticalAnchor: "bottom" as const,
+        textVerticalAnchor: (hasImage ? "middle" : "bottom") as "middle" | "bottom",
       },
       underline: {
         d: mindMapUnderlinePath(width, height),
@@ -308,11 +452,12 @@ export const mindMapNodeVisual = (
         strokeLinecap: "round",
         pointerEvents: "none",
       },
+      ...(nodeImage ? { nodeImage } : {}),
     };
   }
   const isRoot = role === "root";
   const radius = form === "capsule" || (isRoot && form === "rounded")
-    ? mindMapRootRadius(height)
+    ? (hasImage ? Math.min(14, mindMapRootRadius(height)) : mindMapRootRadius(height))
     : form === "rect"
       ? 2
       : isRoot ? 12 : role === "nested" ? 8 : 10;
@@ -329,11 +474,13 @@ export const mindMapNodeVisual = (
       fontWeight: isRoot || role === "primary" ? 650 : 500,
       fontFamily: MIND_MAP_LABEL_FONT,
       lineHeight: isRoot ? 20 : 18,
-      refY: "50%",
+      refX: "50%",
+      refY: hasImage ? (options.labelOffsetY ?? "50%") : "50%",
       textAnchor: "middle" as const,
       textVerticalAnchor: "middle" as const,
     },
     underline: { d: "", stroke: "none", fill: "none" },
+    ...(nodeImage ? { nodeImage } : {}),
   };
 };
 
@@ -343,8 +490,9 @@ export const resolveMindMapNodeStyle = (
   palette: MindMapPalette,
   theme: DiagramTheme | undefined,
   appearance: MindMapAppearance,
-  size: { width: number; height: number },
+  size: { width: number; height: number; imageRect?: MindMapImageRect; labelOffsetY?: number },
   structure?: DiagramStructure,
+  imageHref?: string,
 ) => {
   const role = mindMapNodeRole(nodes, nodeId);
   const underline = mindMapUsesUnderline(role, structure);
@@ -355,7 +503,16 @@ export const resolveMindMapNodeStyle = (
     role,
     underline,
     tint,
-    visual: mindMapNodeVisual(role, palette, { tint, underline, structure, width: size.width, height: size.height }),
+    visual: mindMapNodeVisual(role, palette, {
+      tint,
+      underline,
+      structure,
+      width: size.width,
+      height: size.height,
+      imageRect: size.imageRect,
+      imageHref,
+      labelOffsetY: size.labelOffsetY,
+    }),
   };
 };
 

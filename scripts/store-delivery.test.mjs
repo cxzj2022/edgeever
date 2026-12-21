@@ -86,7 +86,10 @@ describe("store delivery command", () => {
       "APP_STORE_BUILD_NUMBER: ${{ steps.ios_build.outputs.build_number }}",
     );
     expect(workflow).toContain("APP_STORE_RELEASE_NOTES_EN:");
-    expect(workflow).toContain("missing Japanese What's New");
+    expect(workflow).toContain(".edgeever-ci/scripts/app-store-release-notes.mjs");
+    expect(
+      workflow.indexOf(".edgeever-ci/scripts/app-store-release-notes.mjs"),
+    ).toBeLessThan(workflow.indexOf(".edgeever-ci/scripts/xcode-cloud-control.py"));
     expect(workflow).not.toContain(
       "Pass ios_build_number; do not build from apps/mobile or EAS.",
     );
@@ -105,6 +108,9 @@ describe("store delivery command", () => {
     expect(workflow).toContain("for attempt in {1..20}");
     expect(workflow).toContain(
       'Build number: ${APP_STORE_BUILD_NUMBER} does not exist',
+    );
+    expect(workflow).toContain(
+      "The specified pre-release build could not be added",
     );
     expect(workflow).toContain("retrying in 60 seconds (${attempt}/20)");
     const fastfile = readFileSync(

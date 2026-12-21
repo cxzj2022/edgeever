@@ -1,11 +1,13 @@
-import { memo, useRef, type ReactNode } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { MemoFilterMode, MemoSortMode } from "@edgeever/client/mobile";
 import { DEFAULT_MEMO_TITLE, getMemoListTimestamp, getNotebookDescendantMemoCount, type MemoSummary, type Notebook } from "@edgeever/shared/mobile-native";
 import { toggleMobileMemoFilterMode } from "@edgeever/shared/mobile-ui";
 import { FlatList, Platform, RefreshControl, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, MouseButton, PointerType } from "react-native-gesture-handler";
 import { ActivityIndicator, Check, ChevronDown, ChevronLeft, LayoutTemplate, MoreHorizontal, Plus, RotateCcw, Search, Sparkles, Tag, X } from "../components/icons";
+import { NotebookAppearanceBadge } from "../components/NotebookAppearanceBadge";
 import { Pressable, Text, TextInput } from "../components/LocalizedText";
+import { resolveMobileNotebookPresentation } from "../lib/mobile-notebook-appearance";
 import type { MobileBootstrapProgress } from "../lib/local-mirror";
 import { useMobileLocale, getMobileCatalog } from "../lib/mobile-locale";
 import { useMobileTheme } from "../lib/mobile-theme";
@@ -34,6 +36,10 @@ export const NotesView = ({
   onClearTag,
   onClearSelection,
   onFilterModeChange,
+  canSwipeOpenNotebookDrawer = false,
+  onNotebookDrawerDragEnd,
+  onNotebookDrawerDragStart,
+  onNotebookDrawerDragUpdate,
   onOpenActions,
   onOpenTagFilter,
   onOpenNotebookPicker,
@@ -69,6 +75,10 @@ export const NotesView = ({
   onClearTag: () => void;
   onClearSelection: () => void;
   onFilterModeChange: (filterMode: MemoFilterMode) => void;
+  canSwipeOpenNotebookDrawer?: boolean;
+  onNotebookDrawerDragEnd?: (translationX: number, velocityX: number) => void;
+  onNotebookDrawerDragStart?: () => void;
+  onNotebookDrawerDragUpdate?: (translationX: number) => void;
   onOpenActions: () => void;
   onOpenTagFilter: () => void;
   onOpenNotebookPicker: () => void;
@@ -106,8 +116,50 @@ export const NotesView = ({
         : translate("无标签");
   const filterResultLabel = translate(`筛选：${activeFilterLabel} · ${totalMemoCount} 条`);
   const resetFilterLabel = translate("重置");
+  const drawerDragActiveRef = useRef(false);
+  const swipeEnabled = Boolean(
+    canSwipeOpenNotebookDrawer
+    && onNotebookDrawerDragStart
+    && onNotebookDrawerDragUpdate
+    && onNotebookDrawerDragEnd,
+  );
+  const openDrawerSwipeGesture = useMemo(
+    () => Gesture.Pan()
+      .enabled(swipeEnabled)
+      .activeOffsetX(20)
+      .failOffsetX(-10)
+      .failOffsetY([-12, 12])
+      .minPointers(1)
+      .maxPointers(1)
+      .runOnJS(true)
+      .onStart(() => {
+        drawerDragActiveRef.current = true;
+        onNotebookDrawerDragStart?.();
+      })
+      .onUpdate((event) => {
+        if (drawerDragActiveRef.current) {
+          onNotebookDrawerDragUpdate?.(event.translationX);
+        }
+      })
+      .onEnd((event) => {
+        if (!drawerDragActiveRef.current) {
+          return;
+        }
+        drawerDragActiveRef.current = false;
+        onNotebookDrawerDragEnd?.(event.translationX, event.velocityX);
+      })
+      .onFinalize(() => {
+        if (!drawerDragActiveRef.current) {
+          return;
+        }
+        drawerDragActiveRef.current = false;
+        onNotebookDrawerDragEnd?.(0, 0);
+      }),
+    [onNotebookDrawerDragEnd, onNotebookDrawerDragStart, onNotebookDrawerDragUpdate, swipeEnabled],
+  );
 
   return (
+    <GestureDetector gesture={openDrawerSwipeGesture}>
     <View style={styles.viewBody}>
       <View style={styles.mobileListHeader}>
         {selectionMode ? (
@@ -127,9 +179,26 @@ export const NotesView = ({
             style={styles.mobileNotebookTitleButton}
           >
             {memoView === "trash" || selectedTag ? <ChevronLeft color="#475569" size={18} /> : null}
-            <Text numberOfLines={1} style={styles.mobileNotebookTitle}>
-              {memoView === "trash" ? "回收站" : selectedTag ? `#${selectedTag}` : activeNotebook?.name ?? "全部笔记"}
-            </Text>
+            {memoView === "notebook" && !selectedTag && activeNotebook ? (
+              <NotebookAppearanceBadge notebook={activeNotebook} size={16} />
+            ) : null}
+            {(() => {
+              const titlePresentation = memoView === "notebook" && !selectedTag && activeNotebook
+                ? resolveMobileNotebookPresentation(activeNotebook, { dark: resolvedTheme === "dark" })
+                : null;
+              return (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.mobileNotebookTitle,
+                    titlePresentation?.titleColor ? { color: titlePresentation.titleColor } : null,
+                    titlePresentation?.isBold ? { fontWeight: "800" } : null,
+                  ]}
+                >
+                  {memoView === "trash" ? "回收站" : selectedTag ? `#${selectedTag}` : activeNotebook?.name ?? "全部笔记"}
+                </Text>
+              );
+            })()}
             {memoView === "notebook" && !selectedTag ? <ChevronDown color="#64748b" size={16} /> : null}
           </Pressable>
           <Pressable accessibilityLabel={selectionMode ? "批量操作" : "列表选项"} accessibilityRole="button" onPress={onOpenActions} style={styles.mobileMoreButton}>
@@ -227,6 +296,7 @@ export const NotesView = ({
       selectedMemoIds={selectedMemoIds}
     />
     </View>
+    </GestureDetector>
   );
 };
 

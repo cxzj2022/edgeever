@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+
+const readReleaseSource = () => [
+  "./release/args-and-notes.mjs",
+  "./release/superseded-drafts.mjs",
+  "./release/shell-and-assets.mjs",
+  "./release/workflows-and-checkpoints.mjs",
+  "./release.mjs",
+].map((path) => readFileSync(new URL(path, import.meta.url), "utf8")).join("\n");
 import {
   auditReleaseCommitCoverage,
   buildIssueBody,
@@ -11,7 +19,9 @@ import {
   draftRunResumeAction,
   extractTrackingIssueNumber,
   findSupersededDraftReleases,
+  listDraftReleases,
   nextVersion,
+  parseJsonLines,
   parseReleaseCheckpoint,
   updateIosMarketingVersion,
   updateIosProjectMarketingVersion,
@@ -24,6 +34,7 @@ import {
   RELEASE_VALIDATIONS,
   resolveReleaseVersion,
   reusedAssetMatches,
+  runCommand,
   selectPublishedDmg,
   signedWindowsUpdateAuditPassed,
   shouldCancelSupersededRun,
@@ -37,7 +48,7 @@ describe("release automation", () => {
 
   test("dispatches a unified post-release endpoint timing report", () => {
     expect(RELEASE_WORKFLOWS.timings).toBe("release-timings.yml");
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     expect(releaseSource).toContain("desktop_run_id=\${desktopRunId}");
     expect(releaseSource).toContain("mobile_run_id=\${mobileRunId}");
     expect(releaseSource).toContain("docker_run_id=\${dockerRunId}");
@@ -47,7 +58,7 @@ describe("release automation", () => {
   });
 
   test("blocks publication until the Draft Android APK passes the Play signature gate", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const signatureGate = releaseSource.indexOf('label: "Draft Android Play signature gate"');
     const publication = releaseSource.indexOf('"--draft=false"');
 
@@ -57,7 +68,7 @@ describe("release automation", () => {
   });
 
   test("blocks publication until the offline-signed Windows update passes an independent audit", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const signing = releaseSource.indexOf("signDraftWindowsUpdate({");
     const audit = releaseSource.indexOf('label: "Draft signed Windows update audit"');
     const publication = releaseSource.indexOf('"--draft=false"');
@@ -79,7 +90,7 @@ describe("release automation", () => {
   });
 
   test("checks the offline Windows key before creating release state", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const releaseMain = releaseSource.indexOf("const releaseMain = async");
     const keyCheck = releaseSource.indexOf("assertWindowsUpdateSigningKey({", releaseMain);
     const issueCreation = releaseSource.indexOf('"issue",\n      "create"', releaseMain);
@@ -88,7 +99,7 @@ describe("release automation", () => {
   });
 
   test("starts Play delivery as soon as Android preparation finishes", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const androidReady = releaseSource.lastIndexOf("const androidReleaseReady");
     const mobileWait = releaseSource.indexOf('label: "Draft Android assets"', androidReady);
     const playDelivery = releaseSource.indexOf("await ensurePlayDelivery", androidReady);
@@ -101,7 +112,7 @@ describe("release automation", () => {
   });
 
   test("starts App Store delivery from the native iOS tree without blocking GitHub publication", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const iosPlan = releaseSource.indexOf('planNativeRelease("ios"');
     const iosDispatch = releaseSource.indexOf("startIosStoreDelivery(");
     const publication = releaseSource.indexOf('"--draft=false"');
@@ -395,6 +406,48 @@ describe("release automation", () => {
     ).toThrow("--change-locale ja is required");
   });
 
+  test("accepts optional App Store What's New overrides and enforces Guideline 2.3.10", () => {
+    const base = [
+      "--issue-title", "Cross-platform update",
+      "--bump", "minor",
+      "--label", "enhancement",
+      "--change-en", "Added tap-to-edit on Android and iOS.",
+      "--change-zh", "Android 与 iOS 新增点击正文进入编辑开关。",
+      "--change-locale", "ja:Android と iOS の設定にタップ編集を追加しました。",
+      "--change-commit", "abc1234",
+      "--change-issue", "none",
+    ];
+    expect(
+      parseReleaseArgs([
+        ...base,
+        "--ios-change-en", "Added tap-to-edit in read view.",
+        "--ios-change-zh", "阅读视图新增点击正文进入编辑开关。",
+        "--ios-change-locale", "ja:閲覧画面にタップ編集を追加しました。",
+      ]),
+    ).toMatchObject({
+      iosChangesEn: ["Added tap-to-edit in read view."],
+      iosChangesZh: ["阅读视图新增点击正文进入编辑开关。"],
+      iosLocalizedChanges: { ja: ["閲覧画面にタップ編集を追加しました。"] },
+    });
+
+    expect(() =>
+      parseReleaseArgs([
+        ...base,
+        "--ios-change-en", "Added tap-to-edit on Android and iOS.",
+        "--ios-change-zh", "阅读视图新增点击正文进入编辑开关。",
+        "--ios-change-locale", "ja:閲覧画面にタップ編集を追加しました。",
+      ]),
+    ).toThrow(/Guideline 2\.3\.10/);
+
+    expect(() =>
+      parseReleaseArgs([
+        ...base,
+        "--ios-change-en", "Added tap-to-edit in read view.",
+        "--ios-change-zh", "阅读视图新增点击正文进入编辑开关。",
+      ]),
+    ).toThrow("--ios-change-locale ja is required");
+  });
+
   test("rejects mismatched bilingual changes", () => {
     expect(() =>
       parseReleaseArgs([
@@ -575,8 +628,40 @@ describe("release automation", () => {
     });
   });
 
+  test("includes dedicated appStoreChanges in release summary only when provided", () => {
+    expect(buildReleaseSummary({
+      version: "2.57.0",
+      changesEn: ["Added tap-to-edit on Android and iOS."],
+      changesZh: ["Android 与 iOS 新增点击正文编辑。"],
+      localizedChanges: { ja: ["Android と iOS にタップ編集を追加しました。"] },
+      appStoreChangesEn: ["Added tap-to-edit in read view."],
+      appStoreChangesZh: ["阅读视图新增点击正文进入编辑。"],
+      appStoreLocalizedChanges: { ja: ["閲覧画面にタップ編集を追加しました。"] },
+    })).toEqual({
+      version: "2.57.0",
+      changes: {
+        "en-US": ["Added tap-to-edit on Android and iOS."],
+        "zh-CN": ["Android 与 iOS 新增点击正文编辑。"],
+        ja: ["Android と iOS にタップ編集を追加しました。"],
+      },
+      appStoreChanges: {
+        "en-US": ["Added tap-to-edit in read view."],
+        "zh-CN": ["阅读视图新增点击正文进入编辑。"],
+        ja: ["閲覧画面にタップ編集を追加しました。"],
+      },
+    });
+  });
+
+  test("validates iOS App Store What's New before dry-run exit or repository mutations", () => {
+    const releaseSource = readReleaseSource();
+    const resolveCall = releaseSource.indexOf("const appStoreReleaseNotes = iosPlan.rebuild");
+    const dryRunBranch = releaseSource.indexOf("if (options.dryRun) {", resolveCall);
+    expect(resolveCall).toBeGreaterThanOrEqual(0);
+    expect(dryRunBranch).toBeGreaterThan(resolveCall);
+  });
+
   test("persists localized in-app release changes when preparing versions", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     const updateCall = releaseSource.indexOf("const versionPaths = updateReleaseVersions({");
     const localizedChanges = releaseSource.indexOf(
       "localizedChanges: options.localizedChanges",
@@ -725,7 +810,7 @@ describe("release automation", () => {
   });
 
   test("syncs Web Clipper version when extension sources change during a release", () => {
-    const releaseSource = readFileSync(new URL("./release.mjs", import.meta.url), "utf8");
+    const releaseSource = readReleaseSource();
     expect(RELEASE_WORKFLOWS.extension).toBe("extension-store.yml");
     expect(releaseSource).toContain('planNativeRelease("extension", changedFiles)');
     expect(releaseSource).toContain("extensionRebuild: extensionPlan.rebuild");
@@ -828,5 +913,48 @@ describe("release automation", () => {
     expect(result.closedIssues).toEqual([982, 985]);
     expect(result.errors).toEqual(["delete Draft v2.42.1: transient API error"]);
     expect(warnings).toHaveLength(1);
+  });
+
+  test("filters draft releases inside gh jq without --slurp and parses NDJSON output", () => {
+    const calls = [];
+    const drafts = listDraftReleases({
+      repository: "tianma-if/edgeever",
+      runCommand: (executable, args, options) => {
+        calls.push({ executable, args, options });
+        return [
+          JSON.stringify({ id: 101, draft: true, prerelease: false, tag_name: "v2.58.0", target_commitish: "a".repeat(40), body: "Related Issue: #1127" }),
+          JSON.stringify({ id: 102, draft: true, prerelease: false, tag_name: "v2.59.0", target_commitish: "b".repeat(40), body: "Related Issue: #1128" }),
+        ].join("\n");
+      },
+    });
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].executable).toBe("gh");
+    expect(calls[0].args).toContain("--paginate");
+    expect(calls[0].args).not.toContain("--slurp");
+    expect(calls[0].args).toContain("--jq");
+    expect(calls[0].options).toEqual({ capture: true });
+    expect(drafts.map((entry) => entry.tag_name)).toEqual(["v2.58.0", "v2.59.0"]);
+    expect(parseJsonLines("")).toEqual([]);
+  });
+
+  test("runCommand captures outputs larger than 1 MiB and reports spawnSync buffer errors cleanly", () => {
+    const output = runCommand(process.execPath, ["-e", 'process.stdout.write("x".repeat(1_500_000))'], {
+      capture: true,
+    });
+    expect(output.length).toBe(1_500_000);
+
+    let capturedError;
+    try {
+      runCommand(process.execPath, ["-e", 'process.stdout.write("y".repeat(32_768))'], {
+        capture: true,
+        maxBuffer: 4_096,
+      });
+    } catch (error) {
+      capturedError = error;
+    }
+    expect(capturedError).toBeInstanceOf(Error);
+    expect(capturedError.message).toMatch(/ENOBUFS|maxBuffer/i);
+    expect(capturedError.message.length).toBeLessThan(5_000);
   });
 });

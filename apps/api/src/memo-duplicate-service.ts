@@ -1,4 +1,4 @@
-import { buildTableDocumentMarkdown, createExcerpt, docToText, emptyDoc, markdownToDoc, parseTableDocument, type MemoDetail, type TiptapDoc } from "@edgeever/shared";
+import { buildTableDocumentMarkdown, createExcerpt, diagramFallbackMarkdown, docToText, emptyDoc, markdownToDoc, parseDiagramDocument, parseTableDocument, serializeDiagramDocument, type MemoDetail, type TiptapDoc } from "@edgeever/shared";
 import { auditStatement } from "./audit";
 import type { AppContext, AuditActor } from "./api-context";
 import { AppError } from "./app-error";
@@ -168,14 +168,32 @@ export const duplicateMemoRecord = async (
       for (const record of table.records) {
         for (const field of table.fields) {
           const cell = record.cells[field.id];
-          if (!Array.isArray(cell)) continue;
-          record.cells[field.id] = cell.map((file) => ({ ...file, resourceId: idReplacements.get(file.resourceId) ?? file.resourceId }));
+          if (field.type !== "attachment" || !Array.isArray(cell)) continue;
+          record.cells[field.id] = cell.map((file) =>
+            typeof file === "string" ? file : { ...file, resourceId: idReplacements.get(file.resourceId) ?? file.resourceId },
+          ) as typeof cell;
         }
       }
     }
     const projected = table && active ? buildTableDocumentMarkdown(table) : null;
-    const contentMarkdown = projected?.markdown ?? replaceResourceIds(source.content_markdown, idReplacements);
-    const contentJson = projected ? markdownToDoc(projected.fallback) : parseDoc(replaceResourceIds(source.content_json, idReplacements));
+    const diagram = !table ? parseDiagramDocument(source.content_markdown) : null;
+    const remappedDiagram = diagram && idReplacements.size > 0
+      ? {
+          ...diagram,
+          nodes: diagram.nodes.map((node) => (
+            node.imageResourceId
+              ? { ...node, imageResourceId: idReplacements.get(node.imageResourceId) ?? node.imageResourceId }
+              : node
+          )),
+        }
+      : diagram;
+    const contentMarkdown = projected?.markdown
+      ?? (remappedDiagram ? serializeDiagramDocument(remappedDiagram) : replaceResourceIds(source.content_markdown, idReplacements));
+    const contentJson = projected
+      ? markdownToDoc(projected.fallback)
+      : remappedDiagram
+        ? markdownToDoc(diagramFallbackMarkdown(remappedDiagram))
+        : parseDoc(replaceResourceIds(source.content_json, idReplacements));
     const contentText = docToText(contentJson);
     const title = input.title?.trim() || source.title;
     const tags = parseJsonArray(source.tags_json);

@@ -460,6 +460,80 @@ export const api = {
     desktopSessionRejected = false;
     return session;
   },
+
+  resolveVideoShortUrl: async (rawUrl: string): Promise<{ resolvedUrl: string } | null> => {
+    const bridge = typeof window !== "undefined" ? window.edgeeverDesktop : undefined;
+    if (bridge?.resolveVideoShortUrl) {
+      try {
+        const result = await bridge.resolveVideoShortUrl(rawUrl);
+        if (result?.resolvedUrl) return result;
+      } catch {
+        // Fall through to the configured server when Desktop IPC cannot resolve it.
+      }
+    }
+    try {
+      const token = getDesktopSessionToken();
+      const baseUrl = getConfiguredDesktopApiBaseUrl();
+      const response = await fetch(`${baseUrl}/api/v1/video/resolve?url=${encodeURIComponent(rawUrl)}`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        signal: AbortSignal.timeout(5_000),
+      });
+      if (!response.ok) return null;
+      const data = await response.json() as { resolvedUrl?: unknown };
+      return typeof data.resolvedUrl === "string" && data.resolvedUrl ? { resolvedUrl: data.resolvedUrl } : null;
+    } catch {
+      return null;
+    }
+  },
+
+  fetchLinkPreview: async (rawUrl: string): Promise<{
+    url: string;
+    title: string;
+    description: string;
+    faviconUrl: string;
+    imageUrl: string;
+    fallback?: boolean;
+  } | null> => {
+    const bridge = typeof window !== "undefined" ? window.edgeeverDesktop : undefined;
+    if (bridge?.fetchLinkPreview) {
+      try {
+        const result = await bridge.fetchLinkPreview(rawUrl);
+        if (result?.url) return result;
+      } catch {
+        // Fall through to server preview endpoint when Desktop IPC cannot reach it.
+      }
+    }
+    try {
+      const token = getDesktopSessionToken();
+      const baseUrl = getConfiguredDesktopApiBaseUrl();
+      const response = await fetch(`${baseUrl}/api/v1/links/preview?url=${encodeURIComponent(rawUrl)}`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        signal: AbortSignal.timeout(6_000),
+      });
+      if (!response.ok) return null;
+      const data = await response.json() as {
+        url?: unknown;
+        title?: unknown;
+        description?: unknown;
+        faviconUrl?: unknown;
+        imageUrl?: unknown;
+        fallback?: unknown;
+      };
+      if (typeof data.url !== "string" || !data.url) return null;
+      return {
+        url: data.url,
+        title: typeof data.title === "string" ? data.title : "",
+        description: typeof data.description === "string" ? data.description : "",
+        faviconUrl: typeof data.faviconUrl === "string" ? data.faviconUrl : "",
+        imageUrl: typeof data.imageUrl === "string" ? data.imageUrl : "",
+        ...(typeof data.fallback === "boolean" ? { fallback: data.fallback } : {}),
+      };
+    } catch {
+      return null;
+    }
+  },
 };
 
 let mfaLoginDeviceId: string | null = null;
@@ -487,6 +561,20 @@ export const createNoteImportClient = (signal: AbortSignal, accountId: string | 
       return response;
     },
   });
+};
+
+/**
+ * Return a valid cached desktop session immediately at startup so the workspace
+ * opens offline-first while `getWorkspaceSession` revalidates in the background.
+ */
+export const getInitialDesktopWorkspaceSession = (): AuthSession | undefined => {
+  if (typeof window === "undefined" || !window.edgeeverDesktop?.isAvailable) return undefined;
+  if (!getConfiguredDesktopApiBaseUrl() || desktopSessionRejected) return undefined;
+  const cached = getCachedDesktopSession();
+  if (!cached || !isAuthSession(cached) || !cached.authenticated || cached.mfaRebindRequired) {
+    return undefined;
+  }
+  return cached;
 };
 
 /** Keep an established desktop account usable when its server is unavailable. */
