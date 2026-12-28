@@ -923,6 +923,28 @@ export const de = {
     "nodeText": "Knotentext",
     "nodeIcon": "Knotensymbol",
     "changeNodeIcon": "Knotensymbol ändern",
+    "boundaryMembership": "Grenze",
+    "noBoundary": "Keine Grenze",
+    "detachFromBoundary": "Von Grenze lösen",
+    "edgeKind": "Verbindungstyp",
+    "edgeKindDependency": "Abhängigkeit",
+    "edgeKindRequest": "Anfrage",
+    "edgeKindAsync": "Asynchron",
+    "edgeKindData": "Datenfluss",
+    "edgeBidirectional": "Bidirektional",
+    "nodeColor": "Benutzerdefinierte Farbe",
+    "resetColor": "Farbe zurücksetzen",
+    "alignNodes": "Ausrichten und verteilen",
+    "alignLeft": "Linksbündig",
+    "alignCenter": "Horizontal zentrieren",
+    "alignRight": "Rechtsbündig",
+    "alignTop": "Oben ausrichten",
+    "alignMiddle": "Vertikal zentrieren",
+    "alignBottom": "Unten ausrichten",
+    "distributeHorizontal": "Horizontal verteilen",
+    "distributeVertical": "Vertikal verteilen",
+    "groupNodes": "Formen gruppieren",
+    "ungroupNodes": "Gruppierung aufheben",
     "addNodeImage": "Bild hinzufügen",
     "replaceNodeImage": "Bild ersetzen",
     "removeNodeImage": "Bild entfernen",
@@ -1194,7 +1216,7 @@ export const de = {
       "description": "Verwenden Sie PicGo auf diesem Computer oder ein entferntes PicList, z. B. auf einem NAS. Die Adresse muss auf /upload enden; Adressen hinter einem Reverse-Proxy wie https://nas.example.com/piclist/upload funktionieren ebenfalls.",
       "serverKey": "Serverschlüssel",
       "serverKeyDescription": "Geben Sie diesen ein, falls PicList einen Schlüssel erfordert. Leer lassen, wenn kein Schlüssel benötigt wird. Der Schlüssel wird bei jeder Anfrage gesendet; verwenden Sie für entfernte Server daher HTTPS.",
-      "externalImages": "Bilder werden auf dem externen Bild-Host gespeichert und sind nicht in EdgeEver-Backups enthalten.",
+      "externalImages": "Bilder werden direkt von diesem Client als öffentliche Links auf den externen Bild-Host hochgeladen; Anhänge und EdgeEver-Backups sind nicht enthalten.",
       "test": "Verbindung testen",
       "testing": "Wird getestet…",
       "connected": "Mit PicGo verbunden. Sie können diese Einstellung jetzt speichern.",
@@ -1522,7 +1544,7 @@ export const de = {
       "mcp": "API / MCP",
       "data": "Backup & Import",
       "advanced": "Erweitert",
-      "account": "Anmeldeeinstellungen"
+      "account": "Konto & Sicherheit"
     }
   },
   "plugins": {
@@ -1535,9 +1557,18 @@ export const de = {
     "sourcePlaceholder": "https://github.com/owner/edgeever-plugin",
     "install": "Installieren",
     restoreFailed: "Einige Plugins oder Designs konnten nicht wiederhergestellt werden. Prüfe die folgenden Fehler und versuche es erneut.",
+    "platform": {
+      "desktopOnly": "Nur für Desktop",
+      "unsupported": "Auf dieser Plattform nicht verfügbar",
+    },
     "installing": "Wird installiert…",
     "empty": "In diesem Arbeitsbereich sind noch keine Plugins oder Designs installiert.",
-    "syncDescription": "Die Installationsliste folgt diesem Arbeitsbereich im Web und auf dem Desktop. Einstellungen und Geheimnisse verbleiben auf diesem Gerät.",
+    "syncDescription": "Die Liste installierter Plugins wird geräteübergreifend synchronisiert. Plugin-KI folgt dem aktuellen Agent-Modus (integrierter oder lokaler Agent).",
+    "aiMode": {
+      "builtin": "Plugin-KI folgt dem aktuellen Agent-Modus: Integrierter Agent.",
+      "local": "Plugin-KI folgt dem aktuellen Agent-Modus: Lokaler Agent (ACP) · {{agent}}.",
+      "configure": "Ändern",
+    },
     "permissions": {
       "publicNetwork": "Inhalte von beliebigen öffentlichen Websites lesen"
     },
@@ -1578,6 +1609,40 @@ export const de = {
       "category": "Kategorie",
       "networkHosts": "Deklarierte Websites (Legacy-Metadaten)"
     },
+    "progress": {
+      "regionLabel": "Fortschritt von Plugin-Aufgaben",
+      "running": "{{plugin}} wird ausgeführt…",
+      "succeeded": "Abgeschlossen",
+      "failed": "Ausführung fehlgeschlagen",
+      "cancelling": "Wird abgebrochen…",
+      "cancelled": "Abgebrochen"
+    },
+    "logs": {
+      "title": "Protokolle",
+      "description": "Erfasst Plugin-Aktivierung, Befehlsausführungen, Fortschrittsschritte und vollständige Fehlerdetails (lokal gespeichert, bis zu 300 Einträge).",
+      "viewLogs": "Protokolle ansehen",
+      "filterLabel": "Protokolle nach Stufe filtern",
+      "filterAll": "Alle",
+      "copyAll": "Alle kopieren",
+      "copyEntry": "Kopieren",
+      "copied": "Kopiert",
+      "clear": "Leeren",
+      "showDetails": "Details anzeigen",
+      "hideDetails": "Details ausblenden",
+      "detailData": "Zusätzliche Daten",
+      "empty": "Noch keine Protokolle. Einträge erscheinen, sobald das Plugin Befehle ausführt oder protokolliert.",
+      "emptyFiltered": "Keine Protokolle für die gewählte Stufe.",
+      "levels": {
+        "error": "Fehler",
+        "warn": "Warnung",
+        "info": "Info",
+        "debug": "Debug"
+      },
+      "source": {
+        "host": "Host",
+        "plugin": "Plugin"
+      }
+    },
     "updates": {
       "check": "Nach Updates suchen",
       "found": "Gefundene Updates: {{count}}",
@@ -1596,6 +1661,9 @@ export const de = {
     "noticeTitle": "Plugin",
     "panel": "Plugin-Panel",
     "panelDescription": "Diese Oberfläche wird von einem aktivierten, vertrauenswürdigen Plugin bereitgestellt.",
+    "sidebarViewSwitcher": "Seitenleisten-Ansicht wechseln",
+    "sidebarViewReturnToNotes": "Zurück zu Notizen",
+    "sidebarViewMountFailed": "Plugin-Seitenleiste konnte nicht geladen werden",
     "sources": {
       "official": "Offiziell",
       "verified": "Verifiziert",
@@ -1722,7 +1790,11 @@ export const de = {
     "failed": "Der Objektspeichervorgang ist fehlgeschlagen.",
     "authenticationRequired": "Legen Sie vor dem Speichern von Drittanbieter-Zugangsdaten EDGE_EVER_AUTH_PASSWORD in der Bereitstellungsumgebung fest. Docker speichert dieses Geheimnis auf dem Daten-Volume, damit spätere Upgrades es nicht verlieren.",
     "switchHint": "Das Umschalten betrifft nur neue Uploads. Vorhandene Anhänge verbleiben im ursprünglichen Speicher und werden nicht automatisch migriert.",
-    "demoDisabled": "Objektspeicher kann auf der Demo-Instanz nicht geändert werden."
+    "demoDisabled": "Objektspeicher kann auf der Demo-Instanz nicht geändert werden.",
+    "externalDisabled": "Drittanbieter-OSS-Objektspeicher ist auf dieser Instanz deaktiviert.",
+    "externalPlanRestricted": "Drittanbieter-OSS-Objektspeicher ist im Ultra-Tarif verfügbar. Dieser Arbeitsbereich nutzt den integrierten Cloud-Speicher.",
+    "externalUpgradeCta": "Auf Ultra upgraden",
+    "externalPlanBadge": "Ultra"
   },
   "aiModel": {
     "title": "KI-Modelldienste",
@@ -2188,6 +2260,8 @@ export const de = {
       "localLoginRequired": "Dieser lokale Agent erfordert eine Anmeldung. Melden Sie sich unter Einstellungen → Modelle & Agenten an und versuchen Sie es erneut.",
       "workbuddyLoginRequired": "WorkBuddy ACP konnte keine gespeicherte Anmeldung verwenden. Wählen Sie unter Einstellungen → Modelle & Agenten eine ACP-Anmeldemethode und versuchen Sie es erneut.",
       "agentRefused": "Der lokale Agent hat diese Anfrage abgelehnt. Überprüfen Sie seinen Anmeldestatus oder die Modelleinstellungen und versuchen Sie es erneut.",
+      "localConnectionTimeout": "Zeitüberschreitung beim Verbinden mit dem lokalen Agenten. Überprüfen Sie seinen Status sowie Netzwerk- oder Proxy-Einstellungen oder wechseln Sie zum integrierten Assistenten und versuchen Sie es erneut.",
+      "localConnectionFailed": "Verbindung zum lokalen Agenten fehlgeschlagen. Überprüfen Sie seinen Status unter Einstellungen → Modelle & Agenten oder wechseln Sie zum integrierten Assistenten und versuchen Sie es erneut.",
       "unavailable": "Melden Sie sich mit einem persönlichen Konto an, um Nachrichten zu senden. Im Demo-Modus und ohne Anmeldung kann der integrierte Assistent nicht genutzt werden.",
       "proposalConfirm": "In Notiz übernehmen",
       "proposalReject": "Nicht übernehmen",
@@ -2345,7 +2419,22 @@ export const de = {
     }
   },
   "accountInfo": {
-    "title": "Aktuelles Konto"
+    "title": "Aktuelles Konto",
+    "cloudService": "Verwalteter Dienst",
+    "cloudBilling": "Tarif & Abrechnung",
+    "cloudUpgrade": "Tarif upgraden",
+    "cloudTrial": "Testphase",
+    "cloudTrialDaysLeft": "Test: noch {{days}} T.",
+    "cloudTrialBuy": "Kaufen",
+    "cloudTierBadge": {
+      "trial": "Test",
+      "free": "Free"
+    },
+    "cloudPlans": {
+      "free": "Free",
+      "pro": "Pro",
+      "ultra": "Ultra"
+    }
   },
   "systemInfo": {
     "title": "Systeminformationen",
@@ -2387,6 +2476,7 @@ export const de = {
       "web": "Web"
     },
     "deploymentPlatform": "Bereitstellungsplattform",
+    "serviceEdition": "Diensttyp",
     "deploymentPlatforms": {
       "cloudflare": "Cloudflare",
       "docker": "Docker",
@@ -2448,6 +2538,7 @@ export const de = {
     "copyFailed": "Kopieren fehlgeschlagen. Überprüfen Sie die Berechtigungen für die Zwischenablage und versuchen Sie es erneut.",
     "copyFieldLabel": "Feld",
     "copyValueLabel": "Wert",
+    "clientAheadOfCloudInstance": "Dieser Client ist neuer als die verbundene EdgeEver Cloud-Instanz. Server-Updates werden automatisch ausgerollt – bitte versuchen Sie es bald erneut.",
     "clientAheadOfInstanceByPlatform": {
       "cloudflare": "Dieser Client ist neuer als die verbundene Cloud-Instanz. Sie können auf die tägliche automatische Instanzaktualisierung warten oder den Workflow „Update deployed EdgeEver“ ausführen.",
       "docker": "Dieser Client ist neuer als die verbundene Cloud-Instanz. Sie können auf die tägliche automatische Instanzaktualisierung warten oder ./update.sh im Installationsverzeichnis (Standard: ~/edgeever) ausführen.",
@@ -2664,7 +2755,7 @@ export const de = {
     "webdavPath": "Entfernter Sicherungsordner",
     "webdavUsername": "Benutzername",
     "webdavPassword": "Passwort",
-    "webdavSecurityNote": "Wenn die automatische Sicherung aktiviert ist, werden die WebDAV-Zugangsdaten in diesem Browser gespeichert; das Passwort wird niemals an den EdgeEver-Server gesendet. Automatische Prüfungen laufen, während die EdgeEver-Seite oder PWA geöffnet ist; Browser können die Ausführung bei vollständig geschlossener App nicht garantieren. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
+    "webdavSecurityNote": "Wenn die automatische Sicherung aktiviert ist, werden die WebDAV-Zugangsdaten in diesem Browser gespeichert; das Passwort wird niemals an den EdgeEver-Server gesendet. Automatische Prüfungen laufen, während die EdgeEver-Seite geöffnet ist; Browser können die Ausführung bei vollständig geschlossenem Tab nicht garantieren. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
     "webdavManualSecurityNote": "URL und Benutzername werden in diesem Browser gespeichert; das Passwort wird nur für den aktuellen manuellen Vorgang verwendet und niemals an den EdgeEver-Server gesendet. Ihr WebDAV-Dienst muss CORS von dieser Domain erlauben.",
     "webdavEnableAuto": "Automatische Sicherung aktivieren",
     "webdavInterval": "Sicherungshäufigkeit",
@@ -2889,7 +2980,7 @@ export const de = {
     "reset": "Zurücksetzen",
     "fetchingLatest": "Neueste Notizen werden abgerufen",
     "fetchEmptyTitle": "Noch keine Notizen abgerufen",
-    "fetchEmptyDescription": "Netzwerk oder PWA-Hintergrundwiederherstellung hat die Synchronisierung möglicherweise kurz unterbrochen. Dies wird nicht als leeres Notizbuch behandelt.",
+    "fetchEmptyDescription": "Ein Netzwerkproblem oder das Fortsetzen aus dem Hintergrund hat die Synchronisierung möglicherweise kurz unterbrochen. Dies wird nicht als leeres Notizbuch behandelt.",
     "retry": "Erneut versuchen",
     "trashEmptyTitle": "Papierkorb ist leer",
     "emptyTitle": "Noch keine Notizen",
@@ -2904,6 +2995,11 @@ export const de = {
     "importMarkdownSingleFile": "Ziehen Sie jeweils nur eine Markdown-Datei hinein.",
     "importMarkdownUnsupported": "Es werden nur .md- und .markdown-Dateien unterstützt.",
     "importMarkdownReadFailed": "Die Datei konnte nicht gelesen oder die Notiz konnte nicht erstellt werden. Versuchen Sie es erneut.",
+    "openMarkdownChangedTitle": "Lokale Markdown-Datei geändert",
+    "openMarkdownChangedDescription": "Die lokale Datei „{{fileName}}“ wurde seit dem letzten Öffnen geändert. Wählen Sie, wie mit der verknüpften Notiz „{{noteTitle}}“ verfahren werden soll:",
+    "openMarkdownOpenExisting": "Vorhandene Notiz öffnen",
+    "openMarkdownUpdateExisting": "Vorhandene Notiz aktualisieren",
+    "openMarkdownSaveAsNew": "Als neue Notiz speichern",
     "importScreenshotFailedTitle": "Screenshot konnte nicht als Notiz gespeichert werden",
     "importScreenshotEmpty": "Das Screenshot-Bild war leer. Versuchen Sie die Aufnahme erneut und erlauben Sie EdgeEver die Bildschirmaufnahme in den Systemeinstellungen, falls dies zum ersten Mal geschieht.",
     "importScreenshotFailed": "Der Screenshot konnte nicht als Notiz gespeichert werden. Verbindung prüfen und erneut versuchen.",
@@ -2968,6 +3064,21 @@ export const de = {
     "emptyDescription": "Zu Notizen hinzugefügte Bilder und Anhänge werden hier angezeigt",
     "previewImage": "Bildvorschau",
     "previewPdf": "PDF-Vorschau: {{filename}}",
+    "editText": "Textdatei {{filename}} bearbeiten",
+    "previewText": "Textdatei {{filename}} in der Vorschau öffnen",
+    "downloadFile": "Anhang herunterladen",
+    "downloadAria": "Anhang {{filename}} herunterladen",
+    "downloadFailed": "Der Anhang konnte nicht heruntergeladen werden.",
+    "rename": "Umbenennen",
+    "renameAria": "Anhang {{filename}} umbenennen",
+    "renameTitle": "Anhang umbenennen",
+    "renameDescription": "Nur der Name des Anhangs ändert sich; Ressourcenlinks und vorhandene Texte in Notizen bleiben unverändert.",
+    "filenameLabel": "Dateiname",
+    "renameRequiresSync": "Synchronisieren Sie diesen Anhang, bevor Sie ihn umbenennen.",
+    "renameFailed": "Der Anhang konnte nicht umbenannt werden.",
+    "downloadSelected": "Ausgewählte herunterladen",
+    "downloadShort": "Herunterladen",
+    "downloadArchiveFailed": "Die ausgewählten Anhänge konnten nicht zum Herunterladen gepackt werden.",
     "pdfThumbnail": "PDF-Erstseitenvorschau: {{filename}}",
     "downloadOpen": "Herunterladen/Öffnen",
     "deletedMemo": "Gelöschte Notiz",
@@ -2982,12 +3093,32 @@ export const de = {
     "selectAll": "Alle auswählen",
     "deselectAll": "Auswahl aufheben",
     "selectedCount": "{{count}} ausgewählt",
-    "deleteSelected": "Ausgewählte löschen ({{count}})",
+    "deleteSelected": "Ausgewählte löschen",
     "selectAria": "Anhang {{filename}} auswählen",
     "batchDeleteTitle": "{{count}} Anhänge löschen",
     "batchDeleteDescription": "Die {{count}} ausgewählten Anhänge werden dauerhaft aus dem Speicher gelöscht. Zugehörige Links in Notizen können nicht mehr geöffnet werden. Dies kann nicht rückgängig gemacht werden.",
     "batchDeletePartial": "{{deleted}} Anhänge gelöscht, aber {{failed}} fehlgeschlagen. Fehlgeschlagene Elemente bleiben für einen erneuten Versuch ausgewählt.",
-    "batchDeleteFailed": "{{failed}} ausgewählte Anhänge konnten nicht gelöscht werden. Bitte versuchen Sie es erneut."
+    "batchDeleteFailed": "{{failed}} ausgewählte Anhänge konnten nicht gelöscht werden. Bitte versuchen Sie es erneut.",
+    "editor": {
+      "preview": "Vorschau",
+      "modeLabel": "Anzeigemodus für Anhänge",
+      "loading": "Text wird geladen...",
+      "loadFailed": "Diese Textdatei konnte nicht geladen werden.",
+      "saveFailed": "Diese Textdatei konnte nicht gespeichert werden.",
+      "tooLarge": "Textdateien über 20 MiB können nicht bearbeitet werden.",
+      "binary": "Diese Datei ist binär oder kein gültiger UTF-8-Text.",
+      "invalidValue": "Der Text kann nicht als UTF-8 gespeichert werden.",
+      "encoding": "UTF-8",
+      "saved": "Gespeichert",
+      "unsaved": "Ungespeicherte Änderungen",
+      "limit": "Bearbeitungslimit für Text: {{size}}",
+      "languageUnknown": "Text",
+      "textareaLabel": "Textinhalt von {{filename}}",
+      "closeTitle": "Ungespeicherte Änderungen verwerfen?",
+      "closeDescription": "Ihre Änderungen gehen verloren.",
+      "discardAndClose": "Verwerfen und schließen",
+      "retry": "Erneut versuchen"
+    }
   },
   "tagsDialog": {
     "title": "Tags",
@@ -3280,6 +3411,9 @@ export const de = {
       "imageEmbedFailed": "Bild exportiert, aber keines der {{total}} Notizbilder konnte eingebunden werden."
     },
     "imageShare": {
+      "scope": "Exportbereich",
+      "selectionOnly": "Nur Auswahl",
+      "wholeNote": "Ganze Notiz",
       "title": "Als Bild teilen",
       "description": "Erstellen Sie eine ansprechende Freigabekarte mit anpassbaren Stilen, Typografie und Layout.",
       "previewAlt": "Vorschau der Notiz-Bildfreigabe",
@@ -3455,6 +3589,7 @@ export const de = {
     "publishImageUploadFailed": "Das Bild konnte nicht geladen oder hochgeladen werden. Prüfe das Bild und den Bilderdienst und kopiere erneut.",
     "publishImageRenderFailed": "Das Diagramm konnte nicht gerendert werden. Prüfe den Mermaid-Code und kopiere erneut.",
     "publishImageDemoDisabled": "Das integrierte öffentliche Bilder-Hosting ist in der Demo-Umgebung deaktiviert.",
+    "publishImageSharingDisabled": "Öffentliches Teilen ist auf dieser Instanz deaktiviert, sodass das integrierte öffentliche Bilder-Hosting nicht verfügbar ist. Konfiguriere einen externen Bild-Host oder führe ein Plan-Upgrade durch.",
     "outline": "Gliederung",
     "showOutline": "Gliederung anzeigen",
     "hideOutline": "Gliederung ausblenden",
@@ -3659,6 +3794,9 @@ export const de = {
     "showBranding": "EdgeEver-Branding anzeigen",
     "publishedWith": "Bereitgestellt mit EdgeEver",
     "independentHostingNotice": "Inhalte werden unabhängig von dieser Website gehostet",
+    "userContentDisclaimer": "Vom Nutzer veröffentlichter Inhalt, nicht von EdgeEver unterstützt",
+    "reportAbuse": "Missbrauch melden",
+    "publicContentPolicyNotice": "Jeder mit dem Link kann diesen Inhalt ansehen. Veröffentlichen Sie keine illegalen, anstößigen, betrügerischen oder rechtsverletzenden Inhalte; Verstöße können umgehend entfernt werden.",
     "demoDisabled": "Öffentliches Teilen ist in der Demo-Umgebung deaktiviert.",
     "readOnly": "Schreibgeschützte Freigabe",
     "wideContent": "Breite Ansicht",
@@ -3735,9 +3873,18 @@ export const de = {
     "codeBlockActions": "Codeblock-Aktionen",
     "syncCodeLanguageAll": "Sprache auf alle Codeblöcke anwenden",
     "syncCodeLanguagePlaintext": "Sprache nur auf Klartextblöcke anwenden",
+    "deleteCodeBlock": "Codeblock löschen",
+    "deleteCodeBlockConfirmTitle": "Codeblock löschen?",
+    "deleteCodeBlockConfirmDescription": "Nur der ausgewählte Codeblock wird gelöscht. Benachbarte Codeblöcke und der übrige Inhalt der Notiz bleiben erhalten.",
+    "insertBlankLineBetweenCodeBlocks": "Leerzeile zwischen Codeblöcken einfügen",
     "codeCopied": "Kopiert",
     "codeCopyFailed": "Kopieren fehlgeschlagen",
     "codeLanguage": "Codesprache",
+    "searchCodeLanguage": "Sprachen suchen",
+    "codeLanguageNoResults": "Keine passenden Sprachen",
+    "codeDescription": "Codeblock-Beschreibung",
+    "codeDescriptionPlaceholder": "Beschreibung hinzufügen (optional)",
+    "codeDescriptionLimitReached": "Zeichenlimit von {{max}} erreicht",
     "plainText": "Reiner Text",
     embeddedWhiteboard: "Eingebettetes Whiteboard",
     "mermaidDiagram": "Mermaid-Diagramm einfügen",
@@ -4046,7 +4193,7 @@ export const de = {
     "title": "Zwei-Faktor-Authentifizierung (TOTP)",
     "statusOn": "Ein",
     "statusOff": "Aus",
-    "description": "Geben Sie bei der Anmeldung zusätzlich zu Ihrem Passwort einen 6-stelligen Code aus einer Authentifikator-App ein. Beim Aktivieren werden 10 einmalige Wiederherstellungscodes generiert. Bereits angemeldete Geräte bleiben angemeldet und werden bei ihrer nächsten Anmeldung nach einem Code gefragt. Bestehende API-Tokens sind nicht betroffen.",
+    "description": "Bei der Anmeldung zusätzlich zum Passwort einen 6-stelligen Code aus einer Authentifikator-App anfordern.",
     "enabledSummary": "Aktiviert am {{date}} · {{count}} von 10 Wiederherstellungscodes übrig. Jede Aktion unten erfordert Ihr Passwort und einen aktuellen Code.",
     "unavailableDemo": "Die Demo-Umgebung unterstützt keine Zwei-Faktor-Authentifizierung.",
     "unavailableEncryption": "Dieser Server verfügt über keinen Schlüssel zur Anmeldedaten-Verschlüsselung, daher kann die Zwei-Faktor-Authentifizierung nicht aktiviert werden. Bitten Sie den Administrator, EDGE_EVER_CREDENTIALS_ENCRYPTION_KEY festzulegen.",
@@ -4096,6 +4243,8 @@ export const de = {
     "errorInvalidCode": "Der Code ist falsch oder wurde bereits verwendet. Warten Sie auf den nächsten Code und versuchen Sie es erneut.",
     "errorInvalidRecoveryCode": "Der Wiederherstellungscode ist falsch oder wurde bereits verwendet.",
     "errorSetupExpired": "Diese Einrichtung ist abgelaufen. Beginnen Sie von vorn.",
+    "setupExpiredBadge": "Abgelaufen",
+    "restartSetup": "Neu starten",
     "errorRateLimited": "Zu viele Versuche. Versuchen Sie es später erneut.",
     "errorUnavailable": "Der Server kann Ihr Authentifikator-Geheimnis nicht lesen. Verwenden Sie stattdessen einen Wiederherstellungscode.",
     "errorFailed": "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
@@ -4214,6 +4363,36 @@ export const de = {
       "read:tags": "Tags lesen",
       "write:tags": "Tags verwalten",
       "ai:generate": "Video-Notiz-Zusammenfassungen generieren"
+    },
+    "oauthGrants": {
+      "title": "Autorisierte OAuth-Clients",
+      "empty": "Noch keine OAuth-Clients autorisiert",
+      "loading": "Autorisierte Clients werden geladen...",
+      "revoke": "Widerrufen",
+      "revokeConfirmTitle": "Zugriff für „{{name}}“ widerrufen?",
+      "revokeConfirmDescription": "Clients, die diese OAuth-Verbindung nutzen, verlieren sofort den MCP-Zugriff.",
+      "revokeConfirmLabel": "Zugriff widerrufen",
+      "clientIdLabel": "Client-ID: {{clientId}}",
+      "createdAtLabel": "Autorisiert {{time}}",
+      "lastUsedLabel": "Zuletzt verwendet {{time}}"
+    },
+    "oauthAuthorize": {
+      "title": "MCP-Zugriff autorisieren",
+      "subtitle": "Legen Sie fest, worauf „{{name}}“ in Ihrem EdgeEver-Arbeitsbereich zugreifen darf.",
+      "verifying": "Client-Metadaten werden überprüft...",
+      "invalidTitle": "Ungültige Autorisierungsanfrage",
+      "invalidParams": "Diesem Autorisierungslink fehlen erforderliche OAuth-2.1- oder PKCE-Parameter.",
+      "accountLabel": "Angemeldetes Konto",
+      "clientIdLabel": "Verifizierter Client",
+      "redirectUriLabel": "Callback-URL",
+      "requestedScopeLabel": "Angeforderter Bereich",
+      "requestedScopeNone": "Nicht angegeben",
+      "permissionsTitle": "Zugriffsberechtigungen",
+      "deny": "Ablehnen",
+      "approve": "Zugriff erlauben",
+      "redirecting": "Zurück zum Client wird weitergeleitet...",
+      "returnToWorkspace": "Zurück zum Arbeitsbereich",
+      "errorGeneric": "Autorisierung fehlgeschlagen. Bitte versuchen Sie es erneut."
     }
   },
   "advancedPlay": {
@@ -4338,14 +4517,7 @@ export const de = {
     "sidebarWebStoreBadge": "Web Store",
     "sidebarAddonsBadge": "Add-ons",
     "sidebarClipper": "Web Clipper",
-    "sidebarClipperTitle": "EdgeEver Web Clipper installieren",
-    "iosPrompt": {
-      "title": "EdgeEver zum Home-Bildschirm hinzufügen",
-      "subtitle": "Genießen Sie ein ablenkungsfreies Vollbildfenster mit der Flüssigkeit einer nativen App.",
-      "step1": "Tippen Sie unten im Safari-Browser auf die Teilen-Schaltfläche",
-      "step2": "Suchen und wählen Sie im Menü „Zum Home-Bildschirm“",
-      "dismiss": "Verstanden"
-    }
+    "sidebarClipperTitle": "EdgeEver Web Clipper installieren"
   },
   "demo": {
     "resetTitle": "Demo-Umgebung zurücksetzen",
@@ -4553,5 +4725,14 @@ export const de = {
       "diagramReadOnly": "Schreibgeschütztes Diagramm",
       "diagramReadOnlyHint": "Die visuelle Diagrammbearbeitung ist derzeit im Web und auf dem Desktop verfügbar."
     }
+  },
+  "legal": {
+    "title": "Open-Source-Lizenz & Rechtlicher Hinweis",
+    "summary": "Diese Software steht unter der GNU Affero General Public License v3.0 (AGPL-3.0) und wird OHNE JEGLICHE GEWÄHRLEISTUNG bereitgestellt. Sie dürfen sie gemäß den Bedingungen der AGPL-3.0 nutzen, ändern und weiterverbreiten.",
+    "networkSourceOffer": "Gemäß Abschnitt 13 der AGPL-3.0 muss jeder Betreiber einer geänderten Version über ein Netzwerk allen Nutzern den vollständigen zugehörigen Quellcode kostenlos zur Verfügung stellen.",
+    "viewLicense": "AGPL-3.0-Lizenz ansehen",
+    "sourceCode": "Quellcode",
+    "trademarkPolicy": "Markenrichtlinie",
+    "noWarrantyShort": "AGPL-3.0 · Keine Gewährleistung"
   }
 } as const;

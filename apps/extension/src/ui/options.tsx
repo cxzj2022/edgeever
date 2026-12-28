@@ -94,6 +94,12 @@ export function Options() {
           {settings.notebookId && !notebooks.some(book => book.id === settings.notebookId) && <option value={settings.notebookId}>{t("defaultNotebook")}</option>}
           {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
         </select></label>
+        <label className="grid gap-2 text-[13px] font-semibold" htmlFor="capture-mode">{t("defaultCaptureMode")}
+          <select id="capture-mode" className={selectStyle} value={settings.defaultCaptureMode} onChange={event => field("defaultCaptureMode", event.target.value)}>
+            <option value="clip">{t("saveCurrentPage")}</option>
+            <option value="bookmark">{t("saveBookmark")}</option>
+          </select>
+        </label>
         <div className="grid grid-cols-2 gap-2 pt-1 min-[400px]:flex min-[400px]:justify-end"><Button id="test" type="button" className="h-auto min-h-9 whitespace-normal" variant="outline" onClick={() => void test()}>{t("testConnection")}</Button><Button id="save" type="submit" className="h-auto min-h-9 whitespace-normal">{t("saveSettings")}</Button></div>
       </fieldset>
       <Status {...feedback} busy={busy} />
@@ -120,7 +126,12 @@ export function Options() {
       </details>
     </section>
     <footer className="mt-5 flex flex-wrap gap-1.5 text-xs text-neutral-600">
-      {[["projectAndSource", "https://github.com/tianma-if/edgeever"], ["reportIssue", "https://github.com/tianma-if/edgeever/issues"], ["privacyPolicy", "https://edgeever.org/privacy"]].map(([label, url], index) => <span key={label} className="flex gap-1.5">{index > 0 && <span aria-hidden="true">·</span>}<a href={url} target="_blank" rel="noopener noreferrer" className="underline hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2">{t(label)}</a></span>)}
+      {[
+        ["agplLicense", "https://github.com/tianma-if/edgeever/blob/main/LICENSE"],
+        ["projectAndSource", "https://github.com/tianma-if/edgeever"],
+        ["reportIssue", "https://github.com/tianma-if/edgeever/issues"],
+        ["privacyPolicy", "https://edgeever.org/privacy"],
+      ].map(([label, url], index) => <span key={label} className="flex gap-1.5">{index > 0 && <span aria-hidden="true">·</span>}<a href={url} target="_blank" rel="noopener noreferrer" className="underline hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2">{t(label)}</a></span>)}
     </footer>
   </main>;
 }

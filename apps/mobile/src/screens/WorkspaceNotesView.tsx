@@ -19,6 +19,7 @@ type MemoView = "notebook" | "trash";
 
 export const NotesView = ({
   activeNotebook,
+  detectedClipboardUrl = null,
   error,
   initialSyncProgress,
   isError,
@@ -35,6 +36,8 @@ export const NotesView = ({
   onCreateFromTemplate,
   onClearTag,
   onClearSelection,
+  onClipDetectedClipboardUrl,
+  onDismissDetectedClipboardUrl,
   onFilterModeChange,
   canSwipeOpenNotebookDrawer = false,
   onNotebookDrawerDragEnd,
@@ -58,6 +61,7 @@ export const NotesView = ({
   selectionMode,
 }: {
   activeNotebook: Notebook | null;
+  detectedClipboardUrl?: string | null;
   error: unknown;
   initialSyncProgress: MobileBootstrapProgress | null;
   isError: boolean;
@@ -74,6 +78,8 @@ export const NotesView = ({
   onCreateFromTemplate?: () => void;
   onClearTag: () => void;
   onClearSelection: () => void;
+  onClipDetectedClipboardUrl?: (url: string) => void;
+  onDismissDetectedClipboardUrl?: (url: string) => void;
   onFilterModeChange: (filterMode: MemoFilterMode) => void;
   canSwipeOpenNotebookDrawer?: boolean;
   onNotebookDrawerDragEnd?: (translationX: number, velocityX: number) => void;
@@ -262,6 +268,32 @@ export const NotesView = ({
               </Pressable>
             </View>
           ) : null}
+          {detectedClipboardUrl && memoView === "notebook" && !selectionMode && onClipDetectedClipboardUrl && onDismissDetectedClipboardUrl ? (
+            <View accessibilityLiveRegion="polite" style={styles.clipboardPromptBanner}>
+              <View style={styles.clipboardPromptCopy}>
+                <Text style={styles.clipboardPromptTitle}>检测到剪贴板链接</Text>
+                <Text numberOfLines={1} style={styles.clipboardPromptUrl}>{detectedClipboardUrl}</Text>
+              </View>
+              <View style={styles.clipboardPromptActions}>
+                <Pressable
+                  accessibilityLabel="剪藏"
+                  accessibilityRole="button"
+                  onPress={() => onClipDetectedClipboardUrl(detectedClipboardUrl)}
+                  style={styles.clipboardPromptButton}
+                >
+                  <Text style={styles.clipboardPromptButtonText}>剪藏</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityLabel="忽略"
+                  accessibilityRole="button"
+                  onPress={() => onDismissDetectedClipboardUrl(detectedClipboardUrl)}
+                  style={styles.clipboardPromptDismissButton}
+                >
+                  <Text style={styles.clipboardPromptDismissText}>忽略</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
         </>
       </View>
 
@@ -379,7 +411,7 @@ const MemoList = ({
       <View style={styles.memoListStateWrap}>
         <View style={styles.memoListErrorCard}>
           <Text style={styles.memoListErrorTitle}>暂时没有拉到笔记</Text>
-          <Text style={styles.memoListErrorDescription}>网络或 PWA 后台恢复可能短暂中断了同步。这里不会把它当作空笔记本。</Text>
+          <Text style={styles.memoListErrorDescription}>网络波动或应用从后台恢复可能短暂中断了同步。这里不会把它当作空笔记本。</Text>
         {onRetry ? (
           <Pressable accessibilityLabel="重试加载" accessibilityRole="button" onPress={onRetry} style={styles.memoListRetryButton}>
             <RotateCcw color="#92400e" size={17} />

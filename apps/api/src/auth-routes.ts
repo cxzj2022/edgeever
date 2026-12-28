@@ -30,6 +30,13 @@ import { registerTotpRoutes, type FinishLoginOptions } from "./auth-totp-routes"
 import { createLoginChallenge, getUserTotp, hashPasswordForUser, isTotpEnabled } from "./auth-totp";
 import { isoNow } from "./entity-utils";
 import {
+  getCloudInstanceInfo,
+  getPublicShareOrigin,
+  isExternalObjectStorageAllowed,
+  isInstanceReadOnly,
+  isPublicSharingEnabled,
+} from "./instance-policy";
+import {
   apiError,
   authNotConfigured,
   forbidden,
@@ -43,6 +50,7 @@ export type UserRow = {
   username: string;
   password_hash: string;
   display_name: string | null;
+  avatar_url?: string | null;
   is_disabled: number;
 };
 
@@ -150,6 +158,7 @@ export const registerAuthRoutes = (
         id: user.id,
         username: user.username,
         displayName: user.display_name,
+        avatarUrl: user.avatar_url ?? null,
         role: workspace.role,
       },
       ...(options.mfaRestricted ? { mfaRebindRequired: true } : {}),
@@ -168,6 +177,13 @@ export const registerAuthRoutes = (
 
   app.get("/api/v1/auth/session", async (context) => {
     const authMode = await dependencies.getInstanceAuthMode(context.env);
+    const cloud = getCloudInstanceInfo(context.env);
+    const policy = {
+      publicShareOrigin: getPublicShareOrigin(context.env),
+      publicSharingEnabled: isPublicSharingEnabled(context.env),
+      readOnly: isInstanceReadOnly(context.env),
+      allowExternalObjectStorage: isExternalObjectStorageAllowed(context.env),
+    };
 
     if (authMode === "unconfigured") return authNotConfigured(context);
     if (authMode === "disabled") {
@@ -175,24 +191,31 @@ export const registerAuthRoutes = (
         authRequired: false,
         authenticated: true,
         demoMode: dependencies.isDemoEnvironment(context.env),
+        ...policy,
+        ...(cloud ? { cloud } : {}),
         user: {
           id: "local",
           username: "owner",
           displayName: "Owner",
+          avatarUrl: null,
           role: "owner",
         },
       });
     }
 
     const auth = await dependencies.authenticateRequest(context, false, { allowMfaRestricted: true });
+    const authenticated = Boolean(auth && auth.kind === "user");
     return context.json({
       authRequired: true,
-      authenticated: Boolean(auth && auth.kind === "user"),
+      authenticated,
       demoMode: dependencies.isDemoEnvironment(context.env),
+      ...policy,
+      ...(authenticated && cloud ? { cloud } : {}),
       user: auth?.kind === "user" ? {
         id: auth.actorId,
         username: auth.username,
         displayName: auth.displayName,
+        avatarUrl: auth.avatarUrl ?? null,
         role: auth.role,
       } : null,
       ...(auth?.kind === "user" && auth.mfaRestricted ? { mfaRebindRequired: true } : {}),

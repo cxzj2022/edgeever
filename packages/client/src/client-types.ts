@@ -45,6 +45,22 @@ export type EdgeEverClientOptions = {
    * defaults to the global `fetch`, and `null` turns the fallback off.
    */
   modelCatalogFetch?: typeof fetch | null;
+  /**
+   * Optional client-local attachment handlers for Built-in Companion so PDF
+   * extraction, inline <= 4 MiB media, and audio/video transcription execute
+   * on the client without loading Workers memory.
+   */
+  companionAttachmentTools?: {
+    readResource?: (args: {
+      resource: Resource;
+      provider: AiProvider;
+      signal?: AbortSignal;
+    }) => Promise<unknown>;
+    transcribeResource?: (args: {
+      resource: Resource;
+      signal?: AbortSignal;
+    }) => Promise<unknown>;
+  };
   beforeRequest?: (context: EdgeEverClientRequestContext) => void | Promise<void>;
   shouldAttachToken?: (path: string) => boolean;
   onUnauthorized?: (context: EdgeEverClientRequestContext) => void | Promise<void>;
@@ -56,6 +72,8 @@ export type InstanceHealth = {
   tableViewLayouts?: string[];
   tableCapabilities?: string[];
   name: string;
+  edition?: "cloud" | "self-hosted" | string | null;
+  cloudName?: string | null;
   runtime?: string | null;
   containerImageSource?: "official-ghcr" | "custom" | "unknown" | string | null;
   authMode?: string | null;
